@@ -103,6 +103,13 @@ static void snap_size(NgbSettings *s)
 
 void ngb_settings_snap_size(NgbSettings *s) { snap_size(s); }
 
+/* The touch controls' opacity (their button, Android): 30..100 percent in tens */
+int ngb_touch_opacity_value(int v)
+{
+    v = (v + 5) / 10 * 10;
+    return v < 30 ? 30 : v > 100 ? 100 : v;
+}
+
 /* The quick menu's size: 25 to 150 percent in quarters, or 0 (Off). A size saved before (in tens) is the
  * nearest quarter. */
 int ngb_quick_scale_value(int v)
@@ -153,6 +160,16 @@ void ngb_settings_load(NgbSettings *s)
     s->smooth_glow = 2;   /* Bloom On (#270): the game's bloom, steady at any render scale */
     s->talisman = 1;
     s->quick_menu_scale = 0;    /* the quick menu off unless chosen (Gameplay) */
+    s->touch_opacity = 100;     /* (the touch controls as 1.0.2 drew them) */
+    s->fx_trail = 100;          /* the effects as the game has them */
+    s->fx_dump = 0;
+    s->fx_on = 0;                        /* (off until asked: the blend-back path is not proven yet, and a
+                                          * scene that flickers is worse than a slider that waits) */
+    s->fx_r = s->fx_g = s->fx_b = 100;
+    s->fx_alpha = 100;
+    s->fx_glow = 100;
+    s->touch_layout = 1;        /* Classic (#285) */
+    s->touch_autohide = 0;      /* the touch controls always shown unless their hide button says (#285) */
     s->skip_intro = 0;
     s->show_launcher = 1;
 
@@ -162,7 +179,8 @@ void ngb_settings_load(NgbSettings *s)
     if (!f)
         return;
     s->width = s->height = 0;
-    int defaults = 0;   /* the defaults the file was written under (0: before 0.9.40, 3: 0.9.40, 4: 0.9.44, 5: 0.9.52, 6: 0.9.81) */
+    int defaults = 0;   /* the defaults the file was written under (0: before 0.9.40, 3: 0.9.40, 4: 0.9.44, 5: 0.9.52, 6: 0.9.81,
+                         * 7: 1.0.3) */
     while (fgets(line, sizeof line, f)) {
         char key[64], val[128];
         if (sscanf(line, " %63[^= ] = %127[^\r\n]", key, val) != 2)
@@ -219,6 +237,26 @@ void ngb_settings_load(NgbSettings *s)
             s->bow_crosshair = atoi(val) != 0;
         } else if (!strcmp(key, "touch_layout")) {
             s->touch_layout = atoi(val) == 1;
+        } else if (!strcmp(key, "touch_opacity")) {
+            s->touch_opacity = ngb_touch_opacity_value(atoi(val));
+        } else if (!strcmp(key, "fx_trail")) {
+            s->fx_trail = atoi(val) < 0 ? 0 : atoi(val) > 200 ? 200 : atoi(val);
+        } else if (!strcmp(key, "fx_dump")) {
+            s->fx_dump = atoi(val) != 0;
+        } else if (!strcmp(key, "fx_on")) {
+            s->fx_on = atoi(val) != 0;
+        } else if (!strcmp(key, "fx_r")) {
+            s->fx_r = atoi(val) < 0 ? 0 : atoi(val) > 200 ? 200 : atoi(val);
+        } else if (!strcmp(key, "fx_g")) {
+            s->fx_g = atoi(val) < 0 ? 0 : atoi(val) > 200 ? 200 : atoi(val);
+        } else if (!strcmp(key, "fx_b")) {
+            s->fx_b = atoi(val) < 0 ? 0 : atoi(val) > 200 ? 200 : atoi(val);
+        } else if (!strcmp(key, "fx_alpha")) {
+            s->fx_alpha = atoi(val) < 0 ? 0 : atoi(val) > 200 ? 200 : atoi(val);
+        } else if (!strcmp(key, "fx_glow")) {
+            s->fx_glow = atoi(val) < 0 ? 0 : atoi(val) > 300 ? 300 : atoi(val);
+        } else if (!strcmp(key, "touch_autohide")) {
+            s->touch_autohide = atoi(val) == 1;
         } else if (!strcmp(key, "shuriken_icon")) {
             s->shuriken_icon = atoi(val) != 0;
         } else if (!strcmp(key, "hud_aspect")) {
@@ -239,8 +277,6 @@ void ngb_settings_load(NgbSettings *s)
             defaults = atoi(val);
         } else if (!strcmp(key, "render_thread")) {
             s->render_thread = atoi(val) != 0;
-        } else if (!strcmp(key, "intercept")) {
-            s->intercept = atoi(val) < 0 ? 0 : atoi(val) > 2 ? 2 : atoi(val);
         } else if (!strcmp(key, "essence_only_charging")) {
             s->essence_charging = atoi(val) != 0;
         } else if (!strcmp(key, "skip_any_cutscene")) {
@@ -276,6 +312,10 @@ void ngb_settings_load(NgbSettings *s)
      * gets it once, whatever it had */
     if (defaults < 6)
         s->positional_audio = 1;
+    /* 1.0.3 made Classic the touch layout's default (#285): every file from before gets it once (they all had the
+     * other written, chosen or not); its switch goes back */
+    if (defaults < 7)
+        s->touch_layout = 1;
     snap_size(s);
 }
 
@@ -295,7 +335,7 @@ void ngb_settings_save(const NgbSettings *s)
         return;
     }
     fprintf(f, "# Ninja Gaiden Black settings (the settings screen writes this file)\n");
-    fprintf(f, "defaults = 6\n");
+    fprintf(f, "defaults = 7\n");
     fprintf(f, "aspect = %s\n", ASPECT_NAMES[s->aspect]);
     fprintf(f, "window = %dx%d\n", s->width, s->height);
     fprintf(f, "fullscreen = %d\n", s->fullscreen);
@@ -314,7 +354,6 @@ void ngb_settings_save(const NgbSettings *s)
     fprintf(f, "bloom = %d\n", s->smooth_glow);   /* 2 On, 3 Off */
     fprintf(f, "detail_under_load = %d\n", s->detail_under_load);
     fprintf(f, "render_thread = %d\n", s->render_thread);
-    fprintf(f, "intercept = %d\n", s->intercept);
     fprintf(f, "essence_only_charging = %d\n", s->essence_charging);
     fprintf(f, "skip_any_cutscene = %d\n", s->skip_cutscenes);
     fprintf(f, "responsive_menus = %d\n", s->responsive_menus);
@@ -326,7 +365,17 @@ void ngb_settings_save(const NgbSettings *s)
     fprintf(f, "talisman_of_rebirth = %d\n", s->talisman);
     fprintf(f, "bow_crosshair = %d\n", s->bow_crosshair);
     fprintf(f, "shuriken_icon = %d\n", s->shuriken_icon);
+    fprintf(f, "fx_trail = %d\n", s->fx_trail);
+    fprintf(f, "fx_dump = %d\n", s->fx_dump);
+    fprintf(f, "fx_on = %d\n", s->fx_on);
+    fprintf(f, "fx_r = %d\n", s->fx_r);
+    fprintf(f, "fx_g = %d\n", s->fx_g);
+    fprintf(f, "fx_b = %d\n", s->fx_b);
+    fprintf(f, "fx_alpha = %d\n", s->fx_alpha);
+    fprintf(f, "fx_glow = %d\n", s->fx_glow);
     fprintf(f, "touch_layout = %d\n", s->touch_layout);
+    fprintf(f, "touch_opacity = %d\n", ngb_touch_opacity_value(s->touch_opacity));
+    fprintf(f, "touch_autohide = %d\n", s->touch_autohide);
     fprintf(f, "text_language = %s\n", s->text_language == 2 ? "japanese" : s->text_language == 1 ? "english" : "auto");
     fprintf(f, "frame_interpolation = %d\n", s->frame_interp);
     fprintf(f, "audio_output = %d\n", s->audio_output);

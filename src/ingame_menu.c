@@ -32,6 +32,7 @@
 #include "input/xinput_xbox.h"
 #include "usb/usb_gamepad.h"
 #include "apu/apu.h"
+#include "hurricane_zh.h"   /* Hurricane x2.1: the text in Chinese */
 
 enum { KEY_UP = 1, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_OK, KEY_BACK, KEY_CLEAR, KEY_TAB_LEFT, KEY_TAB_RIGHT };
 
@@ -108,13 +109,16 @@ int ngb_menu_touch_blocked(void)
     /* While either settings surface is visible, leave finger events in the
      * SDL queue for ingame_menu.c to translate into menu mouse clicks.
      * touch_watch() must not consume them as gameplay input. */
-    return __atomic_load_n(&s_open, __ATOMIC_ACQUIRE) || tab_shown();
+    extern int ngb_quick_controls_active(void);   /* src/quick_ui.c: the PC settings page (Graphics, Display, ...) */
+    return __atomic_load_n(&s_open, __ATOMIC_ACQUIRE) || tab_shown() || ngb_quick_controls_active();
 }
 
 void ngb_menu_request_touch_editor(void)
 {
     __atomic_store_n(&s_touch_editor_request, 1, __ATOMIC_RELEASE);
 }
+
+void ngb_touch_editor_open(void);     /* src/touch_pad.c: the phone's own Chinese editor */
 
 void ngb_menu_set_running(const NgbSettings *s)
 {
@@ -136,7 +140,7 @@ void ngb_menu_set_running(const NgbSettings *s)
  * audio (0 off, 1 the HRTF filters, 2 clear, their levels only; #30, #86), 24 the HUD (src/hud.c, #80), 25 the audio
  * output (0 auto, 1 stereo, 2 5.1; src/audio), 26-28 the main menu's MISSIONS, ARCADE NINJA GAIDEN and
  * MOVIE THEATER unlocked (src/cheats.c, saved), 29 Lower Detail Under Load (src/d3d/d3d.c), 30 the render thread
- * (src/d3d/hle.cpp, the Multithreaded Renderer), 31 Intercept (src/intercept.c), 32 all weapons (a cheat), 33 Essence-Only Charging (src/ut_charge.c), 34 Skip Any Cutscene (src/cutscene_skip.c), 35 unused (the GPU driver was, #151), 36 Responsive Menus (src/responsive.c), 37 all armlets, 38 all technique scrolls and 39 one hit kill (cheats), 41 HUD Style (#121), 42 HUD Aspect, 43 Talisman of Rebirth, 44 Bow Crosshair, 45 Frame Interpolation (src/d3d/gpu/threaded.cpp), 47 Shuriken Icon (src/hud.c). A change applies at once (8, 9 and 25 at the next start, 30 after a restart) and is saved, the
+ * (src/d3d/hle.cpp, the Multithreaded Renderer), 31 unused (upstream's Intercept left out: x2.1 has its own; src/intercept.c is not built), 32 all weapons (a cheat), 33 Essence-Only Charging (src/ut_charge.c), 34 Skip Any Cutscene (src/cutscene_skip.c), 35 unused (the GPU driver was, #151), 36 Responsive Menus (src/responsive.c), 37 all armlets, 38 all technique scrolls and 39 one hit kill (cheats), 41 HUD Style (#121), 42 HUD Aspect, 43 Talisman of Rebirth, 44 Bow Crosshair, 45 Frame Interpolation (src/d3d/gpu/threaded.cpp), 47 Shuriken Icon (src/hud.c), 48 the touch layout, 49 Touch Opacity and 50 the touch controls hidden when idle (src/touch_pad.c). A change applies at once (8, 9 and 25 at the next start, 30 after a restart) and is saved, the
  * cheats' not. */
 int ngb_cheat(int which);
 void ngb_cheat_set(int which, int on);
@@ -164,6 +168,47 @@ int ngb_glow_step(int v, int step)
     return v == 3 ? 2 : 3;
 }
 
+/* Effects: read at every draw, so a flag rather than a setting lookup (src/fx_dump.c, src/d3d/hle.cpp) */
+int ngb_pc_setting(int which);
+void ngb_pc_set_setting(int which, int value);
+volatile int ngb_fx_dump_on;
+int ngb_fx_trail(void) { return ngb_pc_setting(50); }
+/* The trail's look, straight from the settings: 0 R, 1 G, 2 B, 3 alpha, 4 glow, percent each. */
+int ngb_fx_on(void) { return s_running.fx_on; }
+int ngb_fx_on_set(int on)
+{
+    s_running.fx_on = on != 0;
+    if (!getenv("NGB_NO_SETTINGS"))
+        ngb_settings_save(&s_running);
+    return s_running.fx_on;
+}
+int ngb_fx_tint(int which)
+{
+    switch (which) {
+    case 0: return s_running.fx_r;
+    case 1: return s_running.fx_g;
+    case 2: return s_running.fx_b;
+    case 3: return s_running.fx_alpha;
+    default: return s_running.fx_glow;
+    }
+}
+void ngb_fx_tint_set(int which, int value)
+{
+    int top = which == 4 ? 300 : 200;
+    int v = value < 0 ? 0 : value > top ? top : value;
+    switch (which) {
+    case 0: s_running.fx_r = v; break;
+    case 1: s_running.fx_g = v; break;
+    case 2: s_running.fx_b = v; break;
+    case 3: s_running.fx_alpha = v; break;
+    default: s_running.fx_glow = v; break;
+    }
+    if (!getenv("NGB_NO_SETTINGS"))
+        ngb_settings_save(&s_running);
+}
+int ngb_fx_dump(void) { return ngb_pc_setting(51); }
+void ngb_fx_dump_done(void) { ngb_pc_set_setting(51, 0); }
+
 int ngb_pc_setting(int which)
 {
     if (which >= 11 && which <= 13)
@@ -185,12 +230,16 @@ int ngb_pc_setting(int which)
     if (!s_have_running) {
         ngb_settings_load(&s_running);
         s_have_running = true;
+        ngb_fx_dump_on = s_running.fx_dump ? 1 : 0;
     }
     switch (which) {
     case 0:  return s_running.scale;
     case 1:  return s_running.anisotropy;
     case 2:  return s_running.shadow_scale;
-    case 3:  return s_running.fullscreen;
+    case 3: {   /* the mode the window is in (or is being put in): F11 and Alt+Enter change it too, not the setting */
+        int w, h, m = nv2a_window_mode(&w, &h);
+        return m >= 0 ? m : s_running.fullscreen;
+    }
     case 4:  return s_running.vsync;
     case 6: {                                  /* the window size: aspect * 8 + its index */
         int i = ngb_settings_size_index(&s_running);
@@ -207,15 +256,18 @@ int ngb_pc_setting(int which)
     case 24: return s_running.show_hud;
     case 41: return s_running.hud_style;
     case 42: return s_running.hud_aspect;
-    case 43: return s_running.talisman;
-    case 44: return s_running.bow_crosshair;
+    case 43: return 1;   /* Hurricane: upstream's Talisman of Rebirth not taken -- x2.1 switches it itself */
+    case 44: return 0;   /* Hurricane: upstream's Bow Crosshair not taken -- x2.1 has its own (画面设置) */
     case 45: return s_running.frame_interp;
     case 46: return s_running.cheats_unlocked;
     case 47: return s_running.shuriken_icon;
+    case 50: return s_running.fx_trail;          /* Effects: the trails' strength, percent */
+    case 51: return s_running.fx_dump;           /* and the capture, one scene a press */
     case 48: return s_running.touch_layout;
+    case 49: return ngb_touch_opacity_value(s_running.touch_opacity);
+    case 52: return s_running.touch_autohide;   /* (1.0.6's 50 is this branch's trail strength) */
     case 29: return s_running.detail_under_load;
     case 30: return s_running.render_thread;
-    case 31: return s_running.intercept;
     case 33: return s_running.essence_charging;
     case 34: return s_running.skip_cutscenes;
     case 36: return s_running.responsive_menus;
@@ -262,10 +314,13 @@ void ngb_pc_set_setting(int which, int value)
     case 45: s_running.frame_interp = value < 0 ? 0 : value > 3 ? 3 : value; break;   /* at the next frame (src/d3d/hle.cpp) */
     case 46: s_running.cheats_unlocked = !!value; break;
     case 47: s_running.shuriken_icon = !!value; break;
+    case 50: s_running.fx_trail = value < 0 ? 0 : value > 200 ? 200 : value; break;
+    case 51: s_running.fx_dump = !!value; ngb_fx_dump_on = s_running.fx_dump ? 1 : 0; break;
     case 48: s_running.touch_layout = value == 1; break;   /* (src/touch_pad.c's switch) */
+    case 49: s_running.touch_opacity = ngb_touch_opacity_value(value); break;   /* (src/touch_pad.c, at once) */
+    case 52: s_running.touch_autohide = value == 1; break;   /* (src/touch_pad.c's hide button) */
     case 29: s_running.detail_under_load = !!value; break;
     case 30: s_running.render_thread = !!value; break;   /* at the next start */
-    case 31: s_running.intercept = value < 0 ? 0 : value > 2 ? 2 : value; break;
     case 33: s_running.essence_charging = !!value; break;
     case 34: s_running.skip_cutscenes = !!value; break;
     case 36: s_running.responsive_menus = !!value; break;
@@ -339,6 +394,8 @@ static int pop_key(void)
 #define MOUSE_UP    0x08000000
 #define MOUSE_DRAG  0x04000000
 
+static bool s_tab_click_fwd;              /* a click handed to the game's menu under our page: its lift follows */
+
 static void push_mouse(int kind, const SDL_Event *ev, int x, int y)
 {
     SDL_Window *w = SDL_GetWindowFromID(kind == MOUSE_MOVE ? ev->motion.windowID
@@ -391,8 +448,14 @@ static void tab_mark(uint64_t now)
  * a "back" nobody pressed (#261). */
 static bool tab_shown(void)
 {
-    return mono_ms() - s_tab_seen < 250 ||
-           __atomic_load_n(&s_game_frames, __ATOMIC_ACQUIRE) - s_tab_seen_frame < 2;
+    if (mono_ms() - s_tab_seen < 250 ||
+        __atomic_load_n(&s_game_frames, __ATOMIC_ACQUIRE) - s_tab_seen_frame < 2)
+        return true;
+    {   /* In play the page's own draw runs on the switch to its tab, not every frame: the window above
+         * expired while the page was still on screen and every tap was dropped (user 2026-11-27). */
+        extern int ngb_pause_tab_live(void);   /* src/pause_tab.c: the game's menu is up on our tab */
+        return ngb_pause_tab_live() != 0;
+    }
 }
 
 static void tab_push(int k)
@@ -1241,7 +1304,8 @@ static void mouse_test_tick(void)
     Uint32 id = w ? SDL_GetWindowID(w) : 0;
     switch (c) {
     case 'M':
-        e.type = SDL_MOUSEMOTION; e.motion.windowID = id; e.motion.x = x; e.motion.y = y; e.motion.which = NV2A_MOUSEID_SCRIPTED;
+        e.type = SDL_MOUSEMOTION; e.motion.windowID = id; e.motion.x = x; e.motion.y = y;
+        e.motion.which = NV2A_MOUSEID_SCRIPTED;   /* (the pointer itself unmoved: still a move, nv2a_window.h) */
         break;
     case 'L': case 'R':
         e.type = SDL_MOUSEBUTTONDOWN; e.button.windowID = id; e.button.x = x; e.button.y = y;
@@ -1286,22 +1350,34 @@ static bool game_mouse(const SDL_Event *ev)
         s_move_seq++;
         s_move_ms = mono_ms();
     }
-    if (s_open || !ngb_menu_up_controls())   /* (by the frames, as the keys and pad: #218) */
+    if (s_open && !tab_shown())
         return false;
+    /* The Options page is ours, not the game's: it is clicked whatever ngb_menu_up_controls() says. That reads
+     * the game's own frames (#218) and the hurricane title's rebuilt .text made it read "not in a menu" -- so
+     * the page drew and took no click at all, which looked like a freeze (user 2026-11-27). */
     if (tab_shown()) {                    /* the pause menu's Options page */
         float gx, gy;
         int zone, row = -1;
         if (ev->type == SDL_MOUSEMOTION) {
             game_point(ev->motion.windowID, ev->motion.x, ev->motion.y, &gx, &gy);
             row = tab_hit(gx, gy, &zone);
-            if (row >= 0 && s_tab_focus && row != hover)
+            if (row >= 0 && s_tab_focus && row != hover) {
+                if (mouse_log())
+                    fprintf(stderr, "[MOUSE] pause page: row %d (was %d) at %.0f,%.0f\n", row, hover, gx, gy);
                 tab_push(TAB_ROW | row);
+            }
             hover = row;
             s_mx = (int)gx;                       /* the tabs, for hover_tick */
             s_my = (int)gy;
             s_move_seq++;
             s_move_ms = mono_ms();
             return row >= 0 || (s_tab_focus && ngb_pause_tab_page() == 3);
+        }
+        /* a tab clicked in play: the game's menu under the page gets the lift as well as the press */
+        if (s_open && s_tab_click_fwd && ev->type == SDL_MOUSEBUTTONUP && ev->button.button == SDL_BUTTON_LEFT) {
+            push_mouse(MOUSE_UP, ev, ev->button.x, ev->button.y);
+            s_tab_click_fwd = false;
+            return true;
         }
         if (ev->type == SDL_MOUSEBUTTONDOWN && ev->button.button == SDL_BUTTON_LEFT &&
             ngb_pause_tab_page() != 2) {
@@ -1318,6 +1394,10 @@ static bool game_mouse(const SDL_Event *ev)
                 s_mx = (int)gx;
                 s_my = (int)gy;
                 s_click_seq++;
+                if (s_open) {                      /* the game's own menu is under the page: it takes the tab */
+                    push_mouse(MOUSE_CLICK, ev, ev->button.x, ev->button.y);
+                    s_tab_click_fwd = true;
+                }
                 return true;
             }
         }
@@ -1361,6 +1441,8 @@ static bool game_mouse(const SDL_Event *ev)
         if (s_tab_focus)                  /* the page has the pad */
             return ev->type == SDL_MOUSEBUTTONDOWN;
     }
+    if (!ngb_menu_up_controls())   /* (by the frames, as the keys and pad: #218) */
+        return false;
     if (ev->type == SDL_MOUSEMOTION) {
         float gx, gy;
         game_point(ev->motion.windowID, ev->motion.x, ev->motion.y, &gx, &gy);
@@ -1432,7 +1514,8 @@ void nv2a_window_event_hook(const void *sdl_event)
     if (ev->type == SDL_FINGERDOWN || ev->type == SDL_FINGERMOTION ||
         ev->type == SDL_FINGERUP) {
         if (ev->type == SDL_FINGERDOWN) {
-            if (menu_finger != (SDL_FingerID)-1) return;
+            /* A new finger takes the page: a lift lost while the page was opening (a window change, a
+             * rebuild) used to leave this held for good, and every later touch was ignored -- the freeze. */
             menu_finger = ev->tfinger.fingerId;
         } else if (ev->tfinger.fingerId != menu_finger) {
             return;
@@ -1486,15 +1569,19 @@ void nv2a_window_event_hook(const void *sdl_event)
         if (ev->type == SDL_MOUSEMOTION && (ngb_mouse_settling() || SDL_GetRelativeMouseMode()))
             return;
     }
-    if (s_open && ev->type == SDL_MOUSEMOTION) {
+    /* In play the game's own pause menu is up (s_open) and the mice went to it whole: on its Options page --
+     * which is ours -- a tap was swallowed there, the page never saw one, and the menu could not be left
+     * either. The page comes first now; what it does not use, the game still gets (user 2026-11-27). */
+    const bool page = tab_shown();
+    if (s_open && !page && ev->type == SDL_MOUSEMOTION) {   /* (with the page up, the page hovers) */
         push_mouse((ev->motion.state & SDL_BUTTON_LMASK) ? MOUSE_DRAG : MOUSE_MOVE, ev, ev->motion.x, ev->motion.y);
         return;
     }
-    if (s_open && ev->type == SDL_MOUSEBUTTONUP && ev->button.button == SDL_BUTTON_LEFT) {
+    if (s_open && !page && ev->type == SDL_MOUSEBUTTONUP && ev->button.button == SDL_BUTTON_LEFT) {
         push_mouse(MOUSE_UP, ev, ev->button.x, ev->button.y);
         return;
     }
-    if (s_open && ev->type == SDL_MOUSEBUTTONDOWN && ev->button.button == SDL_BUTTON_LEFT) {
+    if (s_open && !page && ev->type == SDL_MOUSEBUTTONDOWN && ev->button.button == SDL_BUTTON_LEFT) {
         push_mouse(MOUSE_CLICK, ev, ev->button.x, ev->button.y);
         return;
     }
@@ -1502,7 +1589,7 @@ void nv2a_window_event_hook(const void *sdl_event)
         push_key(KEY_BACK);
         return;
     }
-    if (s_open && ev->type == SDL_MOUSEWHEEL) {
+    if (s_open && !page && ev->type == SDL_MOUSEWHEEL) {
         if (wheel_dir(ev)) push_key(MOUSE_WHEEL | (wheel_dir(ev) > 0 ? 1 : 0));
         return;
     }
@@ -1668,9 +1755,13 @@ bool nv2a_overlay_wanted(void)
         }
     }
     to_menu_tick();
-    if (f1_menu() && !s_wait_release && (b & XBOX_GAMEPAD_BACK) && (b & XBOX_GAMEPAD_START) &&
-        !((s_prev_pad & XBOX_GAMEPAD_BACK) && (s_prev_pad & XBOX_GAMEPAD_START)))
-        s_want = 1;
+    /* Back+Start is dead on the phone: no settings menu, no reset to the title (that is the game's own combo)
+     * and no editor either -- the pad's layout button at the left edge is the one way in. */
+    if (!s_wait_release && (b & XBOX_GAMEPAD_BACK) && (b & XBOX_GAMEPAD_START) &&
+        !((s_prev_pad & XBOX_GAMEPAD_BACK) && (s_prev_pad & XBOX_GAMEPAD_START))) {
+        usb_gamepad_block = 1;
+        s_wait_release = true;
+    }
     s_prev_pad = b;
     return s_want && !s_open;
 }
@@ -1743,8 +1834,15 @@ static void fill(float x, float y, float w, float h, uint32_t rgb, int a)
             blend(&s_px[(size_t)yy * s_w + xx], rgb, a);
 }
 
+/* Hurricane x2.1: Chinese in the embedded font, its ideographs a little taller than the capitals here */
+#define ZH_PX 0.87f
+#define ZH_BASE 0.78f
+
 static float text_width(const char *t, float size)
 {
+    const char *z = ngb_zh(t);
+    if (z)
+        return ngb_zh_text(NULL, 0, 0, z, size * ZH_PX, 1.0f, 0, 0);
     float w = 0;
     for (; *t; t++) {
         int c = (unsigned char)*t;
@@ -1763,6 +1861,25 @@ static void text(const char *t, float x, float y, float size, uint32_t rgb,
     if (align == 2) x -= text_width(t, size);
     float scale = size * s_k / LAUNCHER_FONT_H_PX;   /* window px per glyph px */
     float px0 = s_ox + x * s_k, py0 = s_oy + y * s_k;
+    const char *z = ngb_zh(t);
+    if (z) {
+        float P = size * ZH_PX * s_k;
+        int mw = (int)ceilf(ngb_zh_text(NULL, 0, 0, z, P, 1.0f, 0, 0)) + 4, mh = (int)ceilf(size * s_k * 1.3f) + 4;
+        uint8_t *m = calloc((size_t)mw * mh, 1);
+        if (!m)
+            return;
+        float fx = px0 - floorf(px0), fy = py0 - floorf(py0);
+        ngb_zh_text(m, mw, mh, z, P, 1.0f, fx, fy + size * s_k * ZH_BASE);
+        int X0 = (int)floorf(px0), Y0 = (int)floorf(py0);
+        for (int yy = 0; yy < mh; yy++)
+            for (int xx = 0; xx < mw; xx++) {
+                int X = X0 + xx, Y = Y0 + yy;
+                if (m[yy * mw + xx] && X >= 0 && Y >= 0 && X < s_w && Y < s_h)
+                    blend(&s_px[(size_t)Y * s_w + X], rgb, m[yy * mw + xx] * alpha / 255);
+            }
+        free(m);
+        return;
+    }
     for (; *t; t++) {
         int c = (unsigned char)*t;
         if (c < 32 || c > 126) c = '?';
@@ -1980,6 +2097,9 @@ static void apply_and_close(void)
     if (n->scale != o->scale || n->anisotropy != o->anisotropy || n->msaa != o->msaa ||
         n->shadow_scale != o->shadow_scale)
         nv2a_set_quality(n->scale, n->anisotropy, n->shadow_scale, n->msaa);
+    s_cfg.touch_layout = o->touch_layout;   /* (the touch controls' own, set meanwhile by their buttons: src/touch_pad.c) */
+    s_cfg.touch_opacity = o->touch_opacity;
+    s_cfg.touch_autohide = o->touch_autohide;
     if (memcmp(n, o, sizeof *n) && !getenv("NGB_NO_SETTINGS"))
         ngb_settings_save(n);
     s_running = *n;
@@ -2201,23 +2321,30 @@ int ngb_renderer_fatal_elsewhere(void)
  * game far slower than the player had any way to know why (#47). */
 _Noreturn void ngb_renderer_fatal(const char *detail)
 {
-    char msg[1024];
+    char msg[2048];   /* Hurricane: in Chinese too (UTF-8), before the English (user 2026-10-18) */
     t_fatal_mine = 1;
     if (__atomic_exchange_n(&s_fatal_up, 1, __ATOMIC_ACQ_REL))
         for (;;)
             SDL_Delay(1000);                       /* (the other renderer's message is up: it ends the game) */
 #ifdef __ANDROID__
     snprintf(msg, sizeof msg,
+             "本程序需要手机显卡的 Vulkan 驱动支持 dynamic rendering 与 synchronization2"
+             "（Vulkan 1.3 自带，或以扩展提供），这台手机不满足：\n\n%s\n\n"
+             "系统更新有时会带来新驱动。也欢迎到项目的 GitHub 页面报告手机型号与芯片。\n\n"
              "Ninja Gaiden Black needs a phone GPU whose Vulkan driver has dynamic rendering and "
              "synchronization2 (Vulkan 1.3, or those as extensions), and this phone's "
-             "does not:\n\n%s\n\n"
+             "does not (see above). "
              "A system update sometimes brings a newer driver. Please report your phone's model and chip on "
              "the project's GitHub page.", detail);
 #else
     snprintf(msg, sizeof msg,
+             "本程序需要显卡驱动支持 Vulkan 1.3 的 dynamic rendering 与 synchronization2"
+             "（Vulkan 1.3 自带，或旧版驱动以扩展提供），"
+             "这台电脑不满足：\n\n%s\n\n"
+             "请更新显卡驱动。大约 2016 年以前的显卡（例如 Nvidia GTX 600、700 系列）不受支持。\n\n"
              "Ninja Gaiden Black needs a GPU and driver with Vulkan 1.3's dynamic rendering and synchronization2 "
              "(in Vulkan 1.3, or as extensions of an older one), and this system does not "
-             "offer them:\n\n%s\n\n"
+             "offer them (see above). "
              "Please update your graphics driver. GPUs from before about 2016 (for example Nvidia's "
              "GTX 600 and 700 series) are not supported.", detail);
 #endif

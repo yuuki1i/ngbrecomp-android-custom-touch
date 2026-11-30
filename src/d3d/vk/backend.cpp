@@ -3848,7 +3848,7 @@ void VulkanBackend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t
     }
     Color(SimpleState(s, kMPsFinalConstant0), c.pc[16]);
     Color(SimpleState(s, kMPsFinalConstant1), c.pc[17]);
-    static const bool psclog = std::getenv("NGB_D3D_PSCLOG") != nullptr;
+    static const bool psclog = std::getenv("NGB_D3D_PSCLOG") != nullptr;   // Hurricane: read once, not at every draw
     if (s.ps && psclog) {   // debugging: each pixel shader's combiner constants, once (#29)
         static std::set<uint64_t> told;
         uint64_t k = uint64_t(s.ps->handle) << 32 ^ SimpleState(s, kMPsConstant0);
@@ -4862,6 +4862,15 @@ void VulkanBackend::HudPlace(float x0, float x1, float y0, float y1, float w, fl
     // a picture over play, taller than the HUD's pieces (the karma window's, the tallest, 134): the Talisman of
     // Rebirth's, about the middle and breaking to the corners (#219) -- as drawn, never an element's
     if (hud_picture(x0, x1, y0, y1, w, h)) {
+        ax = w / 2;
+        ay = h / 2;
+        return;
+    }
+    // what is as wide as the screen or wider, as drawn: an item's or a tip's screen fading in or out over play, before
+    // its cover is opaque -- its lines across the screen (-0.5 to 719.5: by the rule along the top, nearer the left
+    // edge, so the left corner's) and its band of scrolling kanji (each piece wider than the screen, the bottom's) were
+    // narrowed toward a side for those frames, #287. No piece of the HUD is that wide.
+    if (x1 - x0 >= w - 1) {
         ax = w / 2;
         ay = h / 2;
         return;

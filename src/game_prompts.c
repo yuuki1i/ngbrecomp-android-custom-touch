@@ -12,7 +12,10 @@
  *       dark, its rim and glint kept, the symbols drawn or the menu font's letters; the triggers and bumpers the
  *       game's L / R plate with its letter wiped and "L2", "ZL"... drawn in the plate letters' cut.
  *   Xbox: the game's own pictures enlarged smoothly; Start / Back the Black button's ball with a triangle; the
- *       sticks the bare disc with an L / R; the d-pad the game's icon, the arm meant lit.
+ *       sticks the bare disc with an L / R; the d-pad the game's icon, the arm meant lit. With Button Resolution
+ *       High the face buttons, the balls and the d-pad drawn again as the touch pieces are (below), at 4x.
+ *   Every prompt is brought down to the game's own resolution (game_res), as its buttons beside them look,
+ *       unless Button Resolution is High.
  *   Keys: the plate wiped, the legend in the game's font enlarged; arrows, the Windows key and the mouse drawn.
  *   Tabs: Q and E for the pause menu's L / R plates, the plate's shape and glow drawn at 4x.
  *   Touch: every piece drawn at its own size (16 pixels a game pixel, 384 x 384), none an enlarged icon: the gems,
@@ -766,6 +769,16 @@ static Im plate(char k)
     return crop(s_t0, k == 'L' ? 85 : 107, 0, 21, 21);
 }
 
+/* Button Resolution High (src/bindings.c, the Controls page): the pictures as drawn at 4x, not brought down to the
+ * game's own resolution (game_res), and nothing in them an enlarged icon or an enlarged letter of the font, whose
+ * few pixels show as steps and uneven lines once nothing softens them: the Xbox's are the touch controls' drawn
+ * shapes (a gem, the Black and White balls, the d-pad) at the prompt's size, the body and the letter fitted to the
+ * game's own picture (gem_hi: the letter pressed in, upright); the dark discs' ring the gem's; the plates their bevels drawn;
+ * the Nintendo letters strokes. Set while one is made (by_id and ngb_gp_key_label, the game thread). */
+static _Thread_local int s_hi;
+static Im plate_box(int w, int h, int s);
+static void gem_letter(Cv *cv, int k, double cx, double cy, double w, double grow);
+
 /* ---------- discs: the face disc without its colour or letter ---------- */
 
 static struct {
@@ -869,19 +882,28 @@ static Im dark_disc(const double base[3], double gain, int s)
             double t = ang / 5, fl = floor(t), f = t - fl;
             int i0 = ((int)fl) % 72;
             double rimc = D.rim[i0] * (1 - f) + D.rim[(i0 + 1) % 72] * f;
-            double rim = clip01((r - 8.55) * s / fmax(s * 0.5, 1) + 0.5);
+            double rim = clip01((r - 8.55) * s / fmax(s * 0.5, 1) + 0.5), seam = 0;
+            if (s_hi) {
+                /* the ring as the drawn gem's (jewel): a firm inner edge, rounded, a fine dark line where the
+                 * disc meets it -- the flat band, soft across half its width, is made for game_res */
+                rim = clip01((r - 8.75) * s + 0.5);
+                rimc *= 0.8 + 0.42 * sin(M_PI * clip01((r - 8.75) / (R_DISC - 8.75)));
+                seam = clip01(0.5 - (fabs(r - 8.75) - 0.1) * s) * 0.4;
+            }
             double g = clip01(1.3 - hypot(px - 6.2, py - 2.2) / 1.1);
             g = pow(g, 1.5);
             double circ = clip01((R_DISC - r) * s + 0.5);
             float *p = PX(o, x, y);
             for (int c = 0; c < 3; c++) {
                 double body = clip01(lv * base[c] * 1.5 * gain) + clip01((lv - 0.95) / 1.3) * 0.14;
-                double v = body * (1 - rim) + rimc * rim;
+                double v = (body * (1 - rim) + rimc * rim) * (1 - seam);
                 v = v * (1 - g * 0.9) + 0.93 * g * 0.9;
                 p[c] = (float)(v * circ + 0.02 * (1 - circ));
             }
             double sh = clip01(al[y * o.w + x]) * (r > R_DISC - 0.5);
             p[3] = (float)fmax(circ, fmin(sh, 0.5));
+            if (s_hi && s > 4)       /* (a touch piece: the icon's shadow enlarged that far is squares; the gem's) */
+                p[3] = (float)fmax(circ, clip01((R_DISC + 0.55 - hypot(px - CX - 0.45, py - CY - 0.75)) / 1.3) * 0.5);
         }
     return o;
 }
@@ -913,6 +935,8 @@ static Im put_symbol(Im d, Mk m, const float col[3], int s, float shade)
 
 static Im plate_sized(int w, int h, int s)
 {
+    if (s_hi)                        /* (the game's 21 pixels enlarged pixel by pixel: steps along every bevel) */
+        return plate_box(w, h, s);
     Im p = plate('L');
     for (int y = 2; y < 19; y++)
         for (int x = 2; x < 19; x++)
@@ -1191,6 +1215,11 @@ static Im nx_face(char ch, int s)
     static const double base[3] = { 0.14, 0.14, 0.15 };
     static const float letter[3] = { 0.88f, 0.88f, 0.90f };
     Im d = dark_disc(base, 1.0, s);
+    if (s_hi) {                      /* (the font's 9-pixel letter enlarged: its strokes uneven, its slopes wavy) */
+        Cv cv = cv_new(21, 23, s);
+        gem_letter(&cv, (int)(strchr("XYBA", ch) - "XYBA"), CX, CY, 1.9, 1);
+        return put_symbol(d, cv_mask(&cv), letter, s, 0.5f);
+    }
     Mk g = trim(font_cell(ch), 0.04f), m = mk_new(21, 23);
     int x = pyround(CX - g.w / 2.0), y = pyround(CY - g.h / 2.0);
     for (int yy = 0; yy < g.h; yy++)
@@ -1234,11 +1263,23 @@ static void center_ink(Mk m, double cx, double cy)
     free(t);
 }
 
+static Im ball_black_n(int s, int marked, int n);
+static Im ball_white_n(int s, int n);
+static Im dpad_piece_at(int lit, int n, double s);
+static Im gem_at(int k, int s);
+
+/* The Black button's ball the Start, Back, Options... pictures are drawn on (25 x 25 at s): the game's icon
+ * enlarged, or with High the ball drawn, its glint up where Start's and Back's is */
+static Im black_base(int s)
+{
+    return s_hi ? ball_black_n(s, 1, 25 * s) : smooth(crop(s_black, 0, 0, 25, 25), s);
+}
+
 /* PlayStation Options / Create and Nintendo + / -: the Xbox Start / Back ball (the game's Black button) with
  * the button's own mark. kind: 'O' Options (Start's triangle), 'C' Create (Select's bar), '+', '-'. */
 static Im ball_mark(char kind, int s)
 {
-    Im d = smooth(crop(s_black, 0, 0, 25, 25), s);
+    Im d = black_base(s);
     Cv cv = cv_new(25, 25, s);
     double cx = 12.5, cy = 12.5, t = 1.5;
     Pts p;
@@ -1263,7 +1304,7 @@ static Im ball_mark(char kind, int s)
 
 static Im ball(int start, int s)
 {
-    Im d = smooth(crop(s_black, 0, 0, 25, 25), s);
+    Im d = black_base(s);
     Cv cv = cv_new(25, 25, s);
     double cx = 12.5, cy = 12.5, q = 3.2, sg = start ? 1 : -1;
     Pts p = { .n = 0 };
@@ -1301,11 +1342,12 @@ static Im dpad_icon(int dir, int s)          /* 0 Up 1 Down 2 Left 3 Right */
 {
     static const int ax[4] = { 0, 0, -1, 1 }, ay[4] = { -1, 1, 0, 0 };
     static const float light[3] = { 0.93f, 0.93f, 0.93f };
-    Im d = smooth(crop(s_dpad, 0, 0, 23, 22), s);
+    Im d = s_hi ? dpad_piece_at(0, 25 * s, s) : smooth(crop(s_dpad, 0, 0, 23, 22), s);
+    const double cx = s_hi ? 12.5 : 11.5, cy = s_hi ? 12.5 : 11.0;   /* (the drawn one square, room for its shadow) */
     Mk m = mk_new(d.w, d.h);
     for (int y = 0; y < d.h; y++)
         for (int x = 0; x < d.w; x++) {
-            double px = (x + 0.5) / s - 11.5, py = (y + 0.5) / s - 11.0;
+            double px = (x + 0.5) / s - cx, py = (y + 0.5) / s - cy;
             double along = px * ax[dir] + py * ay[dir], across = fabs(px * ay[dir] - py * ax[dir]);
             MV(m, x, y) = (float)(clip01((along - 2.6) * s + 0.5) * clip01((9.6 - along) * s + 0.5) *
                                   clip01((2.9 - across) * s + 0.5));
@@ -1591,12 +1633,20 @@ static Im held(Im a, int s)
     return o;
 }
 
+static void pt_grown(Pts *p, double x, double y, double cx, double cy, double grow)   /* about (cx, cy) */
+{
+    if (grow != 1)
+        x = cx + (x - cx) * grow, y = cy + (y - cy) * grow;
+    pt(p, x, y);
+}
+
 /* A face button's letter (X Y B A: 0..3) as strokes in the face's 21 x 23 cell, about the disc's centre: the game's
  * own letter is 7 pixels tall, and enlarged to a phone's button it was a blur (#284) */
-static void gem_letter(Cv *cv, int k, double cx, double cy, double w)
+static void gem_letter(Cv *cv, int k, double cx, double cy, double w, double grow)
 {
     const double h = 4.2;                  /* half the letter's height */
     Pts p;
+#define pt(p_, x_, y_) pt_grown(p_, x_, y_, cx, cy, grow)
     switch (k) {
     case 0:                                /* X */
         p.n = 0; pt(&p, cx - 3.1, cy - h); pt(&p, cx + 3.1, cy + h); cv_stroke(cv, &p, w, 255, 1);
@@ -1627,6 +1677,7 @@ static void gem_letter(Cv *cv, int k, double cx, double cy, double w)
         p.n = 0; pt(&p, cx - 1.9, cy + 1.2); pt(&p, cx + 1.9, cy + 1.2); cv_stroke(cv, &p, w, 255, 0);
         break;
     }
+#undef pt
 }
 
 static float aa(double sdf, double scale) { return clip01(0.5 - sdf * scale); }
@@ -1726,22 +1777,192 @@ static Im jewel(const double base[3], int s)
     return o;
 }
 
-static Im gem(int k)
+/* ---- A face button for Button Resolution High: beside the game's own buttons, so made to be the game's picture
+ * when brought down to its 21 x 23 (the HI_ values: fitted to the least difference from the four, pixel by pixel,
+ * the letter kept upright). The body's colours are the face's own, smoothed until its letter is gone; the ring the
+ * faces' greys toward the face's colour; the letter pressed in. ---- */
+#define HI_BLUR 2.0          /* the body's colours smoothed this far: the letter gone */
+#define HI_FINE 0.8          /* the light's finer shapes smoothed this far (0.5 fits closer; blotches at 4x) */
+#define HI_UNDER 0.09        /* jewel()'s dark under the ring's top, its deepening edge and its sheen: little, the */
+#define HI_DEEP 0.12         /* faces' own light has them */
+#define HI_SHEEN 0.12
+#define HI_RING_TINT 0.45    /* the ring toward the face's colour */
+#define HI_RING_GAIN 1.025
+#define HI_STROKE 2.925      /* the letter's stroke, game pixels */
+#define HI_GROW 1.008
+#define HI_STROKE_A 2.5
+#define HI_GROW_A 1.18
+#define HI_WALL_X 0.6        /* the groove's walls: this far in from the stroke's upper-left and lower-right */
+#define HI_WALL_Y 0.5
+#define HI_DARK 0.42         /* the upper-left wall's shade */
+#define HI_LIT 0.28          /* the lower-right wall's light (0.21 fitted; the A's was lost at the game's size) */
+#define HI_FLOOR 0.03
+#define HI_COUNTER 0.375     /* what the strokes close in, darker */
+static const double k_hi_at[4][2] = { { -0.3, 0.0 }, { -0.4, 0.35 }, { -0.45, 0.0 }, { -0.6, -0.2 } };   /* X Y B A */
+
+static float mk_at(Mk m, int x, int y)
 {
+    return x >= 0 && y >= 0 && x < m.w && y < m.h ? MV(m, x, y) : 0;
+}
+
+/* What a letter's strokes close in (the A's, the B's two): 1 inside them */
+static Mk counters(Mk m)
+{
+    Mk o = mk_new(m.w, m.h);
+    int *stack = tmp(sizeof(int) * m.w * m.h), n = 0;
+    uint8_t *seen = tmp((size_t)m.w * m.h);
+    stack[n++] = 0;
+    seen[0] = 1;
+    while (n) {
+        int q = stack[--n], x = q % m.w, y = q / m.w;
+        static const int dx[4] = { 1, -1, 0, 0 }, dy[4] = { 0, 0, 1, -1 };
+        for (int d = 0; d < 4; d++) {
+            int X = x + dx[d], Y = y + dy[d];
+            if (X < 0 || Y < 0 || X >= m.w || Y >= m.h || seen[Y * m.w + X] || MV(m, X, Y) >= 0.5f)
+                continue;
+            seen[Y * m.w + X] = 1;
+            stack[n++] = Y * m.w + X;
+        }
+    }
+    for (int i = 0; i < m.w * m.h; i++)
+        o.m[i] = seen[i] ? 0 : 1 - m.m[i];
+    return o;
+}
+
+static Im gem_hi(int k, int s)
+{
+    discs_init();
+    const double RI = 8.75;
+    Im f = face(k), o = im_new(21 * s, 23 * s);
+    /* the face's colours without its letter: smoothed over the body only (the ring and the dark under its top kept
+     * out of it) */
+    float *body[3];
+    Mk in = mk_new(21, 23), ch = mk_new(21, 23), fine = mk_new(21, 23);
+    for (int y = 0; y < 23; y++)
+        for (int x = 0; x < 21; x++)
+            MV(in, x, y) = hypot(x + 0.5 - CX, y + 0.5 - CY) < 8.0;
+    Mk bin = blur(in, HI_BLUR);
+    /* the light's finer shapes (the dark under the ring's top, the lit side's crescent): what the four faces share,
+     * pixel by pixel, which their letters are not -- each pixel's median of the four, against its own smoothing */
+    {
+        Im g[4];
+        float med[4];
+        for (int i = 0; i < 4; i++) {
+            g[i] = face(i);
+            float v[23 * 21];
+            int n = 0;
+            for (int q = 0; q < 21 * 23; q++)
+                if (in.m[q] > 0)
+                    v[n++] = (float)lum3(&g[i].p[4 * q]);
+            qsort(v, n, sizeof(float), fcmp);
+            med[i] = v[n / 2];
+        }
+        for (int q = 0; q < 21 * 23; q++)
+            ch.m[q] = median4((float)lum3(&g[0].p[4 * q]) / med[0], (float)lum3(&g[1].p[4 * q]) / med[1],
+                              (float)lum3(&g[2].p[4 * q]) / med[2], (float)lum3(&g[3].p[4 * q]) / med[3]) * in.m[q];
+        Mk sm = blur(ch, HI_BLUR), fb = blur(ch, HI_FINE), fn = blur(in, HI_FINE);
+        for (int q = 0; q < 21 * 23; q++) {
+            double lo = sm.m[q] / (bin.m[q] > 1e-3f ? bin.m[q] : 1e-3f), hi = fb.m[q] / (fn.m[q] > 1e-3f ? fn.m[q] : 1e-3f);
+            fine.m[q] = in.m[q] > 0 && lo > 1e-3 ? (float)clampd(hi / lo, 0.3, 2.0) : 1;
+        }
+    }
+    for (int c = 0; c < 3; c++) {
+        for (int i = 0; i < 21 * 23; i++)
+            ch.m[i] = f.p[4 * i + c] * in.m[i];
+        Mk b = blur(ch, HI_BLUR);
+        for (int i = 0; i < 21 * 23; i++)
+            b.m[i] = b.m[i] / (bin.m[i] > 1e-3f ? bin.m[i] : 1e-3f) * fine.m[i];
+        body[c] = up_plane(b.m, s);
+    }
     double tone[3];
     face_tone(k, tone);
-    Im a = jewel(tone, TS);
+    const double tl = 0.299 * tone[0] + 0.587 * tone[1] + 0.114 * tone[2] + 1e-6;
+    for (int y = 0; y < o.h; y++)
+        for (int x = 0; x < o.w; x++) {
+            double px = (x + 0.5) / s, py = (y + 0.5) / s, dx = px - CX, dy = py - CY, r = hypot(dx, dy);
+            double ang = pymod360(atan2(dy, dx) * 180 / M_PI);
+            double t = ang / 5, fl = floor(t), fr = t - fl;
+            int i0 = ((int)fl) % 72;
+            double metal = D.rim[i0] * (1 - fr) + D.rim[(i0 + 1) % 72] * fr;
+            double circ = clip01((R_DISC - r) * s + 0.5), ring = clip01((r - RI) * s + 0.5);
+            double under = clip01((hypot(dx + 0.4, dy - 1.7) - 8.3) / 0.45) * HI_UNDER;
+            double deep = pow(clip01((r - 6.4) / (RI - 6.4)), 2) * HI_DEEP;
+            double sheen = exp(-pow((r - 6.6) / 0.9, 2)) * pow(clip01(1 - angle_off(ang, 200) / 62), 1.5) * HI_SHEEN;
+            metal *= (0.8 + 0.42 * sin(M_PI * clip01((r - RI) / (R_DISC - RI)))) * HI_RING_GAIN;
+            double seam = aa(fabs(r - RI) - 0.1, s) * 0.4;
+            double gu = (px - 6.3) * -0.447 + (py - 2.6) * -0.894, gt = (px - 6.3) * 0.894 + (py - 2.6) * -0.447;
+            double e = hypot(gt / 1.25, gu / 0.85);
+            double glint = fmax(clip01((0.7 - e) * 0.85 * s / 2 + 0.5), 0.55 * exp(-e * e / 0.9));
+            float *p = PX(o, x, y);
+            for (int c = 0; c < 3; c++) {
+                double b = clip01(body[c][y * o.w + x]);
+                b *= (1 - under) * (1 - deep);
+                b += (1 - b) * sheen;
+                double v = b * (1 - ring) + metal * (1 + HI_RING_TINT * (tone[c] / tl - 1)) * ring;
+                v *= 1 - seam;
+                v += (0.97 - v) * glint;
+                p[c] = (float)(clip01(v) * circ + 0.02 * (1 - circ));
+            }
+            double shadow = clip01((R_DISC + 0.55 - hypot(dx - 0.45, dy - 0.75)) / 1.3) * 0.5;
+            p[3] = (float)fmax(circ, shadow);
+        }
+    /* the letter: a wide stroke pressed in -- its upper-left wall in shadow, its lower-right one lit, its floor the
+     * body's colour, what it closes in darker */
+    Cv cv = cv_new(21, 23, s);
+    /* (the A a little larger and its stroke finer: at the others' its bar filled the space above it, an inverted V) */
+    gem_letter(&cv, k, CX + k_hi_at[k][0], CY + k_hi_at[k][1], k == 3 ? HI_STROKE_A : HI_STROKE, k == 3 ? HI_GROW_A : HI_GROW);
+    Mk m = cv_mask(&cv), hole = counters(m);
+    int ox = pyround(HI_WALL_X * s), oy = pyround(HI_WALL_Y * s);
+    /* At a touch piece's size the walls are the stroke's edge shaded by the way it faces: cut out by the stroke moved
+     * across, as at a prompt's, each wall showed the shape of what lay across from it (a counter, twice). */
+    Mk soft = s > 4 ? blur(m, 0.3 * hypot(HI_WALL_X, HI_WALL_Y) * s) : m;
+    const double lx = HI_WALL_X / hypot(HI_WALL_X, HI_WALL_Y), ly = HI_WALL_Y / hypot(HI_WALL_X, HI_WALL_Y);
+    for (int y = 0; y < m.h; y++)
+        for (int x = 0; x < m.w; x++) {
+            float v = MV(m, x, y), hl = MV(hole, x, y);
+            if (!(v > 0) && !(hl > 0))
+                continue;
+            double dark, lit;
+            if (s > 4) {
+                double gx = mk_at(soft, x + 1, y) - mk_at(soft, x - 1, y), gy = mk_at(soft, x, y + 1) - mk_at(soft, x, y - 1);
+                double g = hypot(gx, gy), face = g > 1e-6 ? (gx * lx + gy * ly) / g : 0;
+                double wall = v * clip01((1 - MV(soft, x, y)) * 3.0);
+                /* (stronger than a prompt's: over the game's picture, half see-through, the letter has to read) */
+                dark = wall * clip01(face * 1.4) * 1.35, lit = wall * clip01(-face * 1.4) * 1.5;
+            } else {
+                dark = v * (1 - mk_at(m, x - ox, y - oy)), lit = v * (1 - mk_at(m, x + ox, y + oy));
+            }
+            float *p = PX(o, x, y);
+            for (int c = 0; c < 3; c++)
+                p[c] = clip01(p[c] * (1 - HI_COUNTER * hl) * (1 + HI_LIT * lit) * (1 + (HI_FLOOR - HI_DARK * dark) * v));
+        }
+    return o;
+}
+
+/* A face button (X Y B A: 0..3) drawn in its 21 x 23 cell at scale s */
+static Im gem_at(int k, int s)
+{
+    if (s_hi)   /* (Button Resolution High: its own body and engraved letter) */
+        return gem_hi(k, s);
+    double tone[3];
+    face_tone(k, tone);
+    Im a = jewel(tone, s);
     /* the letter: a soft dark edge under it, as the game's letters have, then the letter in the game's near-white */
-    Cv cv = cv_new(21, 23, TS);
-    gem_letter(&cv, k, CX, CY, 2.0);
+    Cv cv = cv_new(21, 23, s);
+    gem_letter(&cv, k, CX, CY, 2.0, 1);
     Mk m = cv_mask(&cv);
-    Cv cvs = cv_new(21, 23, TS);
-    gem_letter(&cvs, k, CX + 0.3, CY + 0.4, 2.7);
-    Mk sh = blur(cv_mask(&cvs), 0.3 * TS);
+    Cv cvs = cv_new(21, 23, s);
+    gem_letter(&cvs, k, CX + 0.3, CY + 0.4, 2.7, 1);
+    Mk sh = blur(cv_mask(&cvs), 0.3 * s);
     static const float dark[3] = { 0.05f, 0.05f, 0.06f }, light[3] = { 0.96f, 0.96f, 0.95f };
     ink(a, sh, dark, 0, 0, 0.55f);
     ink(a, m, light, 0, 0, 1);
-    return centred(a, TN, CX * TS, CY * TS);
+    return a;
+}
+
+static Im gem(int k)
+{
+    return centred(gem_at(k, TS), TN, CX * TS, CY * TS);
 }
 
 /* What the Black and White buttons' icons give: the Black's rim light round its edge, its glow by distance, its
@@ -1826,14 +2047,16 @@ static double spot(double x, double y, double cx, double cy, double rx, double r
 
 /* The Black button (Start and Back's ball too) on TN x TN at scale s: a black glossy ball in the game's white
  * glow, its rim light, its glint and the dimmer reflections where the icon has them */
-static Im ball_black(int s, int marked)        /* marked: Start's and Back's, the glint above the triangle */
+static Im ball_black_n(int s, int marked, int n)   /* marked: Start's and Back's, the glint above the triangle (2:
+                                                    * Start's ball without its glint); n
+                                                    * across, the ball in its middle */
 {
     const double gx = marked ? 0.4 : 1.0, gy = marked ? -4.3 : -2.75, gk = marked ? 0.7 : 1;
     balls_init();
-    Im o = im_new(TN, TN);
-    for (int Y = 0; Y < TN; Y++)
-        for (int X = 0; X < TN; X++) {
-            double x = (X + 0.5 - TN / 2.0) / s, y = (Y + 0.5 - TN / 2.0) / s, r = hypot(x, y);
+    Im o = im_new(n, n);
+    for (int Y = 0; Y < n; Y++)
+        for (int X = 0; X < n; X++) {
+            double x = (X + 0.5 - n / 2.0) / s, y = (Y + 0.5 - n / 2.0) / s, r = hypot(x, y);
             double ang = pymod360(atan2(y, x) * 180 / M_PI), t = ang / 5, fl = floor(t), f = t - fl;
             int i0 = ((int)fl) % 72;
             double circ = clip01((BALL_R - r) * s + 0.5);
@@ -1843,10 +2066,12 @@ static Im ball_black(int s, int marked)        /* marked: Start's and Back's, th
             v += 0.26 * exp(-1.3 * (pow((x + 2.6) / 2.3, 2) + pow((y - 3.9) / 1.2, 2)));
             if (!marked)
                 v += 0.4 * exp(-(pow(x + 1.9, 2) + pow(y + 0.9, 2)) / 0.3);
-            double e = hypot((x - gx) / (1.4 * gk), (y - gy) / (1.05 * gk));
-            v += 0.22 * exp(-e * e / 1.6);
-            v += (K.spec - v) * spot(x, y, gx, gy, 1.4 * gk, 1.05 * gk, 2, s);
-            double edge = clip01((TN / 2.0 / s - r) / 2.0);
+            if (marked != 2) {   /* (2: no glint, the HUD's crescent in it, #285) */
+                double e = hypot((x - gx) / (1.4 * gk), (y - gy) / (1.05 * gk));
+                v += 0.22 * exp(-e * e / 1.6);
+                v += (K.spec - v) * spot(x, y, gx, gy, 1.4 * gk, 1.05 * gk, 2, s);
+            }
+            double edge = clip01((n / 2.0 / s - r) / 2.0);
             float *p = PX(o, X, Y);
             for (int c = 0; c < 3; c++)
                 p[c] = (float)(clip01(v) * circ + 1.0 * (1 - circ));
@@ -1855,16 +2080,21 @@ static Im ball_black(int s, int marked)        /* marked: Start's and Back's, th
     return o;
 }
 
+static Im ball_black(int s, int marked)
+{
+    return ball_black_n(s, marked, TN);
+}
+
 /* The White button: the Black's ball in white, the light across it the icon's own, in the same glow (without it,
  * it looked the smaller one) */
-static Im ball_white(int s)
+static Im ball_white_n(int s, int n)
 {
     balls_init();
-    Im o = im_new(TN, TN);
+    Im o = im_new(n, n);
     float *l = resize_f(K.light, 13, 13, 13 * s, 13 * s);
-    for (int Y = 0; Y < TN; Y++)
-        for (int X = 0; X < TN; X++) {
-            double x = (X + 0.5 - TN / 2.0) / s, y = (Y + 0.5 - TN / 2.0) / s, r = hypot(x, y);
+    for (int Y = 0; Y < n; Y++)
+        for (int X = 0; X < n; X++) {
+            double x = (X + 0.5 - n / 2.0) / s, y = (Y + 0.5 - n / 2.0) / s, r = hypot(x, y);
             double circ = clip01((BALL_R - r) * s + 0.5);
             /* (the icon's ball is 6.35 across 13 pixels: its light read at that size) */
             int lx = (int)((x * 6.35 / BALL_R + 6.5) * s), ly = (int)((y * 6.35 / BALL_R + 6.5) * s);
@@ -1875,13 +2105,18 @@ static Im ball_white(int s)
             v += (0.3 - v) * 0.5 * aa(fabs(r - BALL_R + 0.1) - 0.1, s);
             v += (1 - v) * 0.55 * exp(-(pow(x + 3.5, 2) + pow(y + 2.9, 2)) / 0.9);
             v += (1 - v) * spot(x, y, 1.0, -3.6, 1.3, 0.9, 2, s);
-            double edge = clip01((TN / 2.0 / s - r) / 2.0);
+            double edge = clip01((n / 2.0 / s - r) / 2.0);
             float *p = PX(o, X, Y);
             for (int c = 0; c < 3; c++)
                 p[c] = (float)(clip01(v) * circ + 1.0 * (1 - circ));
             p[3] = (float)fmax(circ, ball_glow(r) * (1 - circ) * edge);
         }
     return o;
+}
+
+static Im ball_white(int s)
+{
+    return ball_white_n(s, TN);
 }
 
 static Im start_back(int start)
@@ -1930,11 +2165,534 @@ static Im swap_piece(void)
     return a;
 }
 
-/* The L / R plate without its letter, 21 x 21 at scale s: the game's face and its two-step bevels (their greys
- * the plate's own, read mid-edge), the corners mitred */
-static Im plate_drawn(int s)
+/* The touch controls' opacity button (src/touch_pad.c): the switch's ball with a circle half filled, in the same
+ * ink and shadow */
+static Im opacity_piece(void)
 {
-    Im g = plate('L'), o = im_new(21 * s, 21 * s);
+    Im a = ball_black(SMALL_S, 1);
+    double q = 3.0 * SMALL_S / 2, m = TN / 4.0, r = 0.85 * q, w = 0.17 * q;
+    Cv ring = cv_new(TN / 2, TN / 2, 2), half = cv_new(TN / 2, TN / 2, 2);
+    cv_disc(&ring, m, m, r, 255);
+    cv_disc(&ring, m, m, r - w, 0);
+    cv_disc(&half, m, m, r - 1.6 * w, 255);
+    cv_rect(&half, m, m - r, m + r, m + r, 0);
+    Mk mk = cv_mask(&ring), mh = cv_mask(&half), sh = mk_new(mk.w, mk.h);
+    for (int i = 0; i < mk.w * mk.h; i++)
+        mk.m[i] = fmaxf(mk.m[i], mh.m[i]);
+    int off = SMALL_S / 8;
+    for (int y = off; y < mk.h; y++)
+        for (int x = off; x < mk.w; x++)
+            MV(sh, x, y) = MV(mk, x - off, y - off);
+    static const float black[3] = { 0, 0, 0 };
+    ink(a, sh, black, 0, 0, 0.6f);
+    ink(a, mk, k_ink, 0, 0, 1);
+    return a;
+}
+
+/* The touch controls' hide button (src/touch_pad.c): the switch's ball with an eye, an outline and its pupil; struck
+ * through, gapped round the stroke, while the controls hide when untouched. In the same ink and shadow. */
+static Im hide_piece(int struck)
+{
+    Im a = ball_black(SMALL_S, 1);
+    double q = 3.0 * SMALL_S / 2, m = TN / 4.0, w = 0.17 * q;
+    Cv eye = cv_new(TN / 2, TN / 2, 2), pupil = cv_new(TN / 2, TN / 2, 2);
+    cv_ellipse(&eye, m, m, 0.95 * q, 0.55 * q, 255);
+    cv_ellipse(&eye, m, m, 0.95 * q - 1.4 * w, 0.55 * q - w, 0);
+    cv_disc(&pupil, m, m, 0.27 * q, 255);
+    Mk mk = cv_mask(&eye), mp = cv_mask(&pupil), sh = mk_new(mk.w, mk.h);
+    for (int i = 0; i < mk.w * mk.h; i++)
+        mk.m[i] = fmaxf(mk.m[i], mp.m[i]);
+    if (struck) {   /* (top left to bottom right) */
+        Cv gap = cv_new(TN / 2, TN / 2, 2), bar = cv_new(TN / 2, TN / 2, 2);
+        double d = 0.8 * q, t = 0.5 * w, g = 1.6 * w, k = 0.70710678;
+        Pts pg = { .n = 0 }, pb = { .n = 0 };
+        pt(&pg, m - d + g * k, m - d - g * k); pt(&pg, m + d + g * k, m + d - g * k);
+        pt(&pg, m + d - g * k, m + d + g * k); pt(&pg, m - d - g * k, m - d + g * k);
+        pt(&pb, m - d + t * k, m - d - t * k); pt(&pb, m + d + t * k, m + d - t * k);
+        pt(&pb, m + d - t * k, m + d + t * k); pt(&pb, m - d - t * k, m - d + t * k);
+        cv_poly(&gap, &pg, 255);
+        cv_poly(&bar, &pb, 255);
+        Mk mg = cv_mask(&gap), mb = cv_mask(&bar);
+        for (int i = 0; i < mk.w * mk.h; i++)
+            mk.m[i] = fmaxf(mk.m[i] * (1 - mg.m[i]), mb.m[i]);
+    }
+    int off = SMALL_S / 8;
+    for (int y = off; y < mk.h; y++)
+        for (int x = off; x < mk.w; x++)
+            MV(sh, x, y) = MV(mk, x - off, y - off);
+    static const float black[3] = { 0, 0, 0 };
+    ink(a, sh, black, 0, 0, 0.6f);
+    ink(a, mk, k_ink, 0, 0, 1);
+    return a;
+}
+
+/* ---- Two pieces made from the HUD's own art (#285): the buttons that press two at once. The HUD's icons
+ * (demo.afs: game.spr, read from the player's game files) are 32 pixels; as with the others, nothing here is an
+ * enlarged icon: their shapes are drawn again as coverage at the piece's size, and the colours and the light are
+ * measured from them.
+ *   X+A (the jump off a wall or an enemy): the Black button's ball without its glint, the HUD's wind-slash
+ *       crescent (sprite 58) in it: the white core an outline fitted to the icon's (four Beziers), the cyan glow
+ *       round it the icon's own, measured by distance from that outline.
+ *   Y+B (Ninpo): the HUD's Inferno orb (sprite 69) as a ball of the Black button's size in its glow: the orb's
+ *       light a quadratic fitted to it, the flame and its hollow outlines traced over the icon, drawn in the
+ *       icon's bands (orange, yellow, white round the hollow) with its colours by heat (green + blue), the Black
+ *       ball's glass laid over. ---- */
+
+int ngb_game_file_path(const char *archive, char *out, size_t n);   /* src/quick_ui.c (a mod's file first) */
+#pragma weak ngb_game_file_path
+
+static int s_hud_missing;   /* a HUD sprite not read: its piece a plain ball, so this start's pieces are not saved
+                             * (a later start, the file readable again, makes them properly); a sprite read but
+                             * not the HUD's 32-pixel icon (a mod's) gives the plain ball, saved */
+
+static uint32_t le32(const unsigned char *b) { return b[0] | b[1] << 8 | b[2] << 16 | (uint32_t)b[3] << 24; }
+
+static unsigned spread_bits(unsigned v, unsigned mask)
+{
+    unsigned r = 0;
+    for (unsigned bit = 1; mask; bit <<= 1) {
+        unsigned low = mask & -mask;
+        if (v & bit)
+            r |= low;
+        mask &= mask - 1;
+    }
+    return r;
+}
+
+/* game.spr's sprite i (an 8-bit palette texture, swizzled), cut to its rectangle; w 0 when it cannot be read */
+static Im hud_sprite(int i)
+{
+    Im none = { 0, 0, NULL };
+    char path[4200];
+    if (!ngb_game_file_path || !ngb_game_file_path("demo.afs", path, sizeof path))
+        return none;
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return none;
+    unsigned char h[8], *table = NULL, *names = NULL, *b = NULL;
+    Im out = none;
+    unsigned n;
+    if (fread(h, 1, 8, f) != 8 || memcmp(h, "AFS\0", 4) || !(n = le32(h + 4)) || n > 4096)
+        goto done;
+    table = tmp((n + 1u) * 8u);
+    names = tmp(n * 48u);
+    if (fread(table, 8, n + 1u, f) != n + 1u || fseek(f, le32(table + n * 8u), SEEK_SET) || fread(names, 48, n, f) != n)
+        goto done;
+    for (unsigned k = 0; k < n; k++) {
+        if (strncmp((char *)names + k * 48u, "game.spr", 32))
+            continue;
+        unsigned off = le32(table + k * 8u), size = le32(table + k * 8u + 4);
+        if (size < 0x80 || size > 0x400000 || !(b = tmp(size)) || fseek(f, off, SEEK_SET) ||
+            fread(b, 1, size, f) != size || memcmp(b, "XPR0", 4))
+            break;
+        unsigned data = le32(b + 8), defs = le32(b + 0x10), res = 0x14u + defs;
+        if (defs % 24 || (unsigned)i >= defs / 24 || (uint64_t)defs + 0x14 > data || data > size)
+            break;
+        for (unsigned t = 0, tex = le32(b + 0x14 + i * 24 + 16); t < tex && res + 20 <= data; t++) {
+            res += 20;
+            if (res + 12 <= data && (le32(b + res) >> 16 & 7) == 3)
+                res += 12;
+        }
+        if (res + 32 > data || (le32(b + res) >> 16 & 7) != 4 || (le32(b + res + 20) >> 16 & 7) != 3)
+            break;
+        unsigned fmt = le32(b + res + 12), lw = fmt >> 20 & 15, lh = fmt >> 24 & 15;
+        unsigned toff = data + le32(b + res + 4), poff = data + le32(b + res + 24);
+        if ((fmt >> 8 & 255) != 0x0B || lw > 10 || lh > 10 || (uint64_t)toff + (1u << (lw + lh)) > size ||
+            (uint64_t)poff + 1024 > size)
+            break;
+        int w = 1 << lw, hh = 1 << lh;
+        unsigned mx = 0, my = 0, mask = 1;
+        for (unsigned bit = 1; bit < (unsigned)w || bit < (unsigned)hh; bit <<= 1) {
+            if (bit < (unsigned)w) { mx |= mask; mask <<= 1; }
+            if (bit < (unsigned)hh) { my |= mask; mask <<= 1; }
+        }
+        float uv[4];
+        memcpy(uv, b + 0x14 + i * 24, sizeof uv);
+        int c0[4], dim[4] = { w, hh, w, hh };
+        for (int q = 0; q < 4; q++)
+            c0[q] = (int)lround(uv[q] <= 1.01f ? uv[q] * dim[q] : uv[q]);
+        if (c0[0] < 0 || c0[1] < 0 || c0[2] > w || c0[3] > hh || c0[2] <= c0[0] || c0[3] <= c0[1])
+            break;
+        out = im_new(c0[2] - c0[0], c0[3] - c0[1]);
+        for (int y = 0; y < out.h; y++)
+            for (int x = 0; x < out.w; x++) {
+                unsigned at = spread_bits((unsigned)(x + c0[0]), mx) | spread_bits((unsigned)(y + c0[1]), my);
+                uint32_t c = le32(b + poff + b[toff + at] * 4u);
+                float *p = PX(out, x, y);
+                p[0] = (c >> 16 & 255) / 255.0f;
+                p[1] = (c >> 8 & 255) / 255.0f;
+                p[2] = (c & 255) / 255.0f;
+                p[3] = (c >> 24) / 255.0f;
+            }
+        break;
+    }
+done:
+    fclose(f);
+    return out;
+}
+
+/* Outlines, in icon pixels: a closed polygon, and the signed distance to it (positive inside) */
+typedef struct { double x[640], y[640]; int n; } Outline;
+
+static void ol_add(Outline *o, double x, double y)
+{
+    if (o->n < 640) {
+        o->x[o->n] = x;
+        o->y[o->n] = y;
+        o->n++;
+    }
+}
+
+static double ol_dist(const Outline *o, double px, double py)
+{
+    double d2 = 1e18;
+    int in = 0;
+    for (int i = 0; i < o->n; i++) {
+        int j = (i + 1) % o->n;
+        double x0 = o->x[i], y0 = o->y[i], ex = o->x[j] - x0, ey = o->y[j] - y0, l = ex * ex + ey * ey;
+        if (y0 != o->y[j] && ((y0 <= py) != (o->y[j] <= py)) && px < x0 + (py - y0) * ex / ey)
+            in ^= 1;
+        if (l < 1e-12)
+            continue;
+        double t = ((px - x0) * ex + (py - y0) * ey) / l;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        double dx = px - x0 - t * ex, dy = py - y0 - t * ey;
+        if (dx * dx + dy * dy < d2)
+            d2 = dx * dx + dy * dy;
+    }
+    return sqrt(d2) * (in ? 1 : -1);
+}
+
+/* A closed spline through nodes (x, y, sharp): Hermite, a smooth node's tangent half its neighbours' chord, a
+ * sharp one's half its own segment's (so the curve leaves a corner straight, without a hook) */
+static void ol_spline(Outline *o, const double (*nd)[3], int n, int per)
+{
+    for (int i = 0; i < n; i++) {
+        const double *p0 = nd[(i + n - 1) % n], *p1 = nd[i], *p2 = nd[(i + 1) % n], *p3 = nd[(i + 2) % n];
+        const double *a1 = p1[2] ? p1 : p0, *b1 = p2;   /* (each end's tangent: its own chord at a sharp node) */
+        const double *a2 = p1, *b2 = p2[2] ? p2 : p3;
+        double m1x = (b1[0] - a1[0]) * 0.5, m1y = (b1[1] - a1[1]) * 0.5;
+        double m2x = (b2[0] - a2[0]) * 0.5, m2y = (b2[1] - a2[1]) * 0.5;
+        for (int k = 0; k < per; k++) {
+            double t = (double)k / per, t2 = t * t, t3 = t2 * t;
+            double h0 = 2 * t3 - 3 * t2 + 1, h1 = t3 - 2 * t2 + t, h2 = -2 * t3 + 3 * t2, h3 = t3 - t2;
+            ol_add(o, h0 * p1[0] + h1 * m1x + h2 * p2[0] + h3 * m2x, h0 * p1[1] + h1 * m1y + h2 * p2[1] + h3 * m2y);
+        }
+    }
+}
+
+/* Piecewise linear through (xs, ys), clamped at its ends */
+static double lin(const double *xs, const double *ys, int n, double v)
+{
+    if (v <= xs[0])
+        return ys[0];
+    for (int i = 1; i < n; i++)
+        if (v <= xs[i])
+            return ys[i - 1] + (ys[i] - ys[i - 1]) * (v - xs[i - 1]) / (xs[i] - xs[i - 1]);
+    return ys[n - 1];
+}
+
+/* The crescent's white core, fitted to the icon's red channel (the glow has none): two sharp tips, the upper one a
+ * clean taper (the inner edge meets the outer at some 25 degrees) */
+static const double k_crescent[4][4][2] = {
+    { { 14.100, 6.825 }, { 10.920, 8.344 }, { 2.218, 13.967 }, { 2.846, 18.989 } },
+    { { 2.846, 18.989 }, { 3.711, 25.901 }, { 15.244, 25.211 }, { 22.396, 20.739 } },
+    { { 22.396, 20.739 }, { 15.773, 20.145 }, { 8.660, 15.345 }, { 9.858, 12.296 } },
+    { { 9.858, 12.296 }, { 10.730, 10.078 }, { 13.007, 8.127 }, { 14.100, 6.825 } },
+};
+
+/* The Inferno orb's flame and its hollow, traced over the icon: (x, y, 1 = a sharp node) */
+static const double k_flame[][3] = {
+    { 14.6, 26.5, 0 }, { 10.9, 25.5, 0 }, { 8.4, 22.8, 0 }, { 7.7, 19.6, 0 }, { 8.2, 16.4, 0 }, { 9.2, 12.6, 1 },
+    { 10.0, 15.2, 0 }, { 10.6, 17.4, 1 }, { 10.1, 13.6, 0 }, { 10.6, 10.8, 0 }, { 12.2, 8.2, 0 }, { 13.1, 5.0, 0 },
+    { 13.9, 1.0, 1 }, { 14.8, 4.2, 0 }, { 15.7, 6.5, 1 }, { 17.3, 5.3, 0 }, { 18.5, 3.0, 1 }, { 18.7, 6.2, 0 },
+    { 19.1, 9.0, 0 }, { 20.6, 11.2, 0 }, { 20.9, 14.0, 0 }, { 20.4, 18.4, 1 }, { 21.4, 15.5, 0 }, { 22.8, 12.3, 1 },
+    { 23.7, 16.0, 0 }, { 23.9, 19.5, 0 }, { 23.0, 22.8, 0 }, { 20.6, 25.2, 0 }, { 17.8, 26.3, 0 },
+};
+static const double k_hollow[][3] = {
+    { 13.9, 14.3, 1 }, { 15.5, 16.3, 0 }, { 16.6, 18.8, 0 }, { 16.8, 21.2, 0 }, { 16.1, 23.1, 0 }, { 14.7, 23.8, 0 },
+    { 13.5, 22.8, 0 }, { 13.1, 20.6, 0 }, { 13.3, 18.0, 0 }, { 13.7, 16.0, 0 },
+};
+
+#define WIND_S 8.2          /* the crescent: piece pixels an icon pixel */
+#define WIND_CX 13.0        /* (the icon point at the ball's middle) */
+#define WIND_CY 15.6
+#define WIND_DY 0.6         /* (and down, in ball units) */
+
+static Im windjump_piece(void)
+{
+    Im ic = hud_sprite(58), base = ball_black_n(BALL_S, 2, TN);
+    if (!ic.w)
+        s_hud_missing = 1;
+    if (!ic.w || ic.w > 64 || ic.h > 64)   /* (the outline fits the 25 x 32 icon) */
+        return base;
+    Outline *o = tmp(sizeof *o);
+    for (int s = 0; s < 4; s++)
+        for (int k = 0; k < 48; k++) {
+            const double(*q)[2] = k_crescent[s];
+            double t = k / 48.0, u = 1 - t;
+            ol_add(o, u * u * u * q[0][0] + 3 * u * u * t * q[1][0] + 3 * u * t * t * q[2][0] + t * t * t * q[3][0],
+                   u * u * u * q[0][1] + 3 * u * u * t * q[1][1] + 3 * u * t * t * q[2][1] + t * t * t * q[3][1]);
+        }
+    /* the glow: its alpha by distance out from the white's edge (0 to 6 icon pixels, in halves), its colour the
+     * median of the icon's glow */
+    double xs[13], prof[13], sw[13] = { 0 }, sa[13] = { 0 }, col[3];
+    float *ch[3];
+    int ng = 0;
+    for (int c = 0; c < 3; c++)
+        ch[c] = tmp(sizeof(float) * (size_t)ic.w * ic.h);
+    for (int y = 0; y < ic.h; y++)
+        for (int x = 0; x < ic.w; x++) {
+            const float *p = PX(ic, x, y);
+            double d = ol_dist(o, x + 0.5, y + 0.5);
+            for (int i = 0; i < 13; i++) {
+                double w = 1 - fabs(-d - 0.5 * i) / 0.5;
+                if (w > 0 && d < 0.3) {
+                    sw[i] += w;
+                    sa[i] += p[3] * w;
+                }
+            }
+            if (p[3] > 0.5 && d < -1.2) {
+                for (int c = 0; c < 3; c++)
+                    ch[c][ng] = p[c];
+                ng++;
+            }
+        }
+    for (int i = 0; i < 13; i++) {
+        xs[i] = 0.5 * i;
+        prof[i] = i == 12 || sw[i] <= 0 ? 0 : sa[i] / sw[i];
+    }
+    for (int c = 0; c < 3; c++) {
+        if (ng) {
+            qsort(ch[c], ng, sizeof(float), fcmp);
+            col[c] = ng % 2 ? ch[c][ng / 2] : (ch[c][ng / 2 - 1] + ch[c][ng / 2]) / 2;
+        } else {
+            col[c] = c ? 0.66 + 0.34 * (c == 2) : 0;   /* (the icon's cyan) */
+        }
+    }
+    Im out = im_copy(base);
+    for (int Y = 0; Y < TN; Y++)
+        for (int X = 0; X < TN; X++) {
+            double x = (X + 0.5 - TN / 2.0) / BALL_S, y = (Y + 0.5 - TN / 2.0) / BALL_S;
+            double circ = clip01((BALL_R - hypot(x, y)) * BALL_S + 0.5);
+            if (circ <= 0)
+                continue;
+            double ix = (X + 0.5 - TN / 2.0) / WIND_S + WIND_CX;
+            double iy = (Y + 0.5 - TN / 2.0 - WIND_DY * BALL_S) / WIND_S + WIND_CY;
+            double d = ol_dist(o, ix, iy), core = clip01(d * WIND_S + 0.5);
+            double glow = d > 0 ? 1 : lin(xs, prof, 13, -d) * circ;
+            float *p = PX(out, X, Y);
+            const float *bp = PX(base, X, Y);
+            for (int c = 0; c < 3; c++) {
+                double v = bp[c] * (1 - glow) + col[c] * glow;
+                v = v * (1 - core) + core;
+                p[c] = (float)(v * circ + bp[c] * (1 - circ));
+            }
+        }
+    return out;
+}
+
+/* Solves the 6 x 6 system a x = b in place (Gaussian elimination, partial pivoting); 0 when singular */
+static int solve6(double a[6][6], double b[6])
+{
+    for (int c = 0; c < 6; c++) {
+        int pv = c;
+        for (int r = c + 1; r < 6; r++)
+            if (fabs(a[r][c]) > fabs(a[pv][c]))
+                pv = r;
+        if (fabs(a[pv][c]) < 1e-12)
+            return 0;
+        for (int k = 0; k < 6; k++) {
+            double t = a[c][k];
+            a[c][k] = a[pv][k];
+            a[pv][k] = t;
+        }
+        double t = b[c];
+        b[c] = b[pv];
+        b[pv] = t;
+        for (int r = 0; r < 6; r++) {
+            if (r == c)
+                continue;
+            double f = a[r][c] / a[c][c];
+            for (int k = c; k < 6; k++)
+                a[r][k] -= f * a[c][k];
+            b[r] -= f * b[c];
+        }
+    }
+    for (int c = 0; c < 6; c++)
+        b[c] /= a[c][c];
+    return 1;
+}
+
+static Im ninpo_piece(void)
+{
+    Im ic = hud_sprite(69);
+    if (!ic.w)
+        s_hud_missing = 1;
+    if (!ic.w || ic.h > 64 || ic.w > 64)
+        return ball_black_n(BALL_S, 2, TN);
+    balls_init();
+    Outline *sil = tmp(sizeof *sil), *hole = tmp(sizeof *hole);
+    ol_spline(sil, k_flame, (int)(sizeof k_flame / sizeof k_flame[0]), 16);
+    ol_spline(hole, k_hollow, (int)(sizeof k_hollow / sizeof k_hollow[0]), 16);
+    /* the orb: its middle and radius from the icon's coverage */
+    double sa = 0, sx = 0, sy = 0;
+    for (int y = 0; y < ic.h; y++)
+        for (int x = 0; x < ic.w; x++) {
+            double a = PX(ic, x, y)[3];
+            sa += a;
+            sx += a * (x + 0.5);
+            sy += a * (y + 0.5);
+        }
+    if (sa <= 0)
+        return ball_black_n(BALL_S, 2, TN);
+    double cx = sx / sa, cy = sy / sa, R = sqrt(sa / M_PI), S = BALL_R * BALL_S / R;
+    /* its light: each channel a quadratic in u, v (disc radii) over the orb away from the flame and the rim; the
+     * fire's colours by heat (green + blue) in 12 steps; the heat each row reaches (its 85th percentile) */
+    double ata[6][6] = { { 0 } }, atb[3][6] = { { 0 } }, coef[3][6];
+    double hs[12], ramp[12][3] = { { 0 } }, rw[12] = { 0 }, rows[64], top[64];
+    int have[64] = { 0 };
+    for (int j = 0; j < 12; j++)
+        hs[j] = 0.3 + 0.15 * j;
+    for (int y = 0; y < ic.h; y++) {
+        float heats[64];
+        int nh = 0;
+        for (int x = 0; x < ic.w; x++) {
+            const float *p = PX(ic, x, y);
+            double X = x + 0.5, Yy = y + 0.5, dS = ol_dist(sil, X, Yy), heat = p[1] + p[2];
+            if (p[3] > 0.98 && dS < -1.2 && hypot(X - cx, Yy - cy) < R - 1.0) {
+                double u = (X - cx) / R, v = (Yy - cy) / R, t[6] = { 1, u, v, u * u, u * v, v * v };
+                for (int r = 0; r < 6; r++) {
+                    for (int k = 0; k < 6; k++)
+                        ata[r][k] += t[r] * t[k];
+                    for (int c = 0; c < 3; c++)
+                        atb[c][r] += t[r] * p[c];
+                }
+            }
+            if (dS > 0.3 && p[1] > 0.3) {
+                for (int j = 0; j < 12; j++) {
+                    double w = 1 - fabs(heat - hs[j]) / 0.15;
+                    if (w > 0) {
+                        rw[j] += w;
+                        for (int c = 0; c < 3; c++)
+                            ramp[j][c] += p[c] * w;
+                    }
+                }
+                heats[nh++] = (float)heat;
+            }
+        }
+        rows[y] = y + 0.5;
+        if (nh > 1) {
+            qsort(heats, nh, sizeof(float), fcmp);
+            double at = 0.85 * (nh - 1);
+            int i0 = (int)at;
+            top[y] = heats[i0] + (i0 + 1 < nh ? (heats[i0 + 1] - heats[i0]) * (at - i0) : 0);
+            have[y] = 1;
+        }
+    }
+    for (int c = 0; c < 3; c++) {
+        double a[6][6];
+        memcpy(a, ata, sizeof a);
+        memcpy(coef[c], atb[c], sizeof coef[c]);
+        if (!solve6(a, coef[c]))
+            return ball_black_n(BALL_S, 2, TN);
+    }
+    for (int j = 0; j < 12; j++)
+        for (int c = 0; c < 3; c++)
+            ramp[j][c] /= rw[j] > 1e-6 ? rw[j] : 1e-6;
+    {   /* the rows without flame: the nearest rows' heat between them, held beyond; then smoothed
+         * (0.1 0.2 0.4 0.2 0.1) */
+        int first = -1, last = -1;
+        for (int y = 0; y < ic.h; y++)
+            if (have[y]) {
+                if (first < 0)
+                    first = y;
+                last = y;
+            }
+        if (first < 0)
+            return ball_black_n(BALL_S, 2, TN);
+        for (int y = 0; y < ic.h; y++) {
+            if (have[y])
+                continue;
+            if (y < first)
+                top[y] = top[first];
+            else if (y > last)
+                top[y] = top[last];
+            else {
+                int a = y - 1, b = y + 1;
+                while (!have[a])
+                    a--;
+                while (!have[b])
+                    b++;
+                top[y] = top[a] + (top[b] - top[a]) * (y - a) / (double)(b - a);
+            }
+        }
+        double sm[64];
+        static const double k5[5] = { 0.1, 0.2, 0.4, 0.2, 0.1 };
+        for (int y = 0; y < ic.h; y++) {
+            sm[y] = 0;
+            for (int k = -2; k <= 2; k++)
+                sm[y] += k5[k + 2] * top[y + k < 0 ? 0 : y + k >= ic.h ? ic.h - 1 : y + k];
+        }
+        memcpy(top, sm, sizeof(double) * ic.h);
+    }
+    static const double myx[4] = { 2, 5, 8, 12 }, myv[4] = { 2.0, 1.3, 0.8, 0.55 };
+    static const double mwx[3] = { 11, 14, 19 }, mwv[3] = { 3.6, 2.0, 1.0 };
+    Im o = im_new(TN, TN);
+    for (int Y = 0; Y < TN; Y++)
+        for (int X = 0; X < TN; X++) {
+            double x = (X + 0.5 - TN / 2.0) / BALL_S, y = (Y + 0.5 - TN / 2.0) / BALL_S, r = hypot(x, y);
+            double circ = clip01((BALL_R - r) * BALL_S + 0.5), rgb[3] = { 1, 1, 1 };
+            if (circ > 0) {
+                double u = x / BALL_R, v = y / BALL_R, t6[6] = { 1, u, v, u * u, u * v, v * v }, disc[3];
+                double fall = 1 - 0.22 * pow(clip01((r - 4.6) / 1.8), 2);   /* (a ball's edge falling off) */
+                for (int c = 0; c < 3; c++) {
+                    double s = 0;
+                    for (int k = 0; k < 6; k++)
+                        s += coef[c][k] * t6[k];
+                    disc[c] = clip01(s) * fall;
+                }
+                double ix = u * R + cx, iy = v * R + cy, dS = ol_dist(sil, ix, iy), dH = ol_dist(hole, ix, iy);
+                double cov = clip01(fmin(dS, -dH) * S + 0.5), din = fmin(dS, -dH * 2.5);
+                double tp = lin(rows, top, ic.h, iy);
+                /* the bands, each a flame inside the last, how far in each starts growing up the flame */
+                double my = lin(myx, myv, 4, iy), mw = lin(mwx, mwv, 3, iy) + (iy < 11 ? (11 - iy) * 2 : 0);
+                double by = clip01((din - my) * S / 1.6 + 0.5), bw = clip01((din - mw) * S / 1.6 + 0.5);
+                double t = clip01((iy - 2) / 22);
+                double heat = (0.42 + 0.2 * t) * (1 - by) + (0.82 + 0.25 * t) * by;
+                heat = heat * (1 - bw) + (1.55 + 0.4 * clip01((din - mw) / 1.2)) * bw;
+                heat = fmin(heat, fmax(tp * 1.05, 0.42));                  /* (no hotter than the icon's row) */
+                double glow = 0.30 * exp(fmin(dS, 0) / 1.0) * (1 - cov);  /* (the fire's light on the orb) */
+                double ang = pymod360(atan2(y, x) * 180 / M_PI), ft = ang / 5, fl = floor(ft), ff = ft - fl;
+                int i0 = ((int)fl) % 72;
+                double rim = K.rim[i0] * (1 - ff) + K.rim[(i0 + 1) % 72] * ff;
+                double gl = rim * 1.25 * pow(clip01((r - 4.9) / 1.5), 2.2);
+                gl += 0.3 * exp(-pow((r - 4.7) / 0.42, 2)) * pow(clip01(1 - angle_off(ang, 212) / 34), 1.3);
+                gl += 0.26 * exp(-1.3 * (pow((x + 2.6) / 2.3, 2) + pow((y - 3.9) / 1.2, 2)));
+                for (int c = 0; c < 3; c++) {
+                    double ry[12];
+                    for (int j = 0; j < 12; j++)
+                        ry[j] = ramp[j][c];
+                    double vv = disc[c] + (ramp[2][c] - disc[c]) * glow;
+                    vv = vv * (1 - cov) + lin(hs, ry, 12, heat) * cov;
+                    vv += (1 - vv) * clip01(gl * 0.8);                     /* (the Black ball's glass) */
+                    rgb[c] = clip01(vv) * circ + 1.0 * (1 - circ);
+                }
+            }
+            double edge = clip01((TN / 2.0 / BALL_S - r) / 2.0);
+            float *p = PX(o, X, Y);
+            for (int c = 0; c < 3; c++)
+                p[c] = (float)rgb[c];
+            p[3] = (float)fmax(circ, ball_glow(r) * (1 - circ) * edge);
+        }
+    return o;
+}
+
+/* The L / R plate without its letter, w x h at scale s: the game's face and its two-step bevels (their greys
+ * the plate's own, read mid-edge), the corners mitred */
+static Im plate_box(int w, int h, int s)
+{
+    Im g = plate('L'), o = im_new(w * s, h * s);
     const float *tone[4][2] = {            /* left, top, right, bottom: the outer step, the inner */
         { PX(g, 0, 3), PX(g, 1, 3) }, { PX(g, 10, 0), PX(g, 10, 1) },
         { PX(g, 20, 10), PX(g, 19, 10) }, { PX(g, 10, 20), PX(g, 10, 19) },
@@ -1944,7 +2702,7 @@ static Im plate_drawn(int s)
             double acc[3] = { 0, 0, 0 };
             for (int q = 0; q < 16; q++) {
                 double u = (x + ((q & 3) + 0.5) / 4) / s, v = (y + ((q >> 2) + 0.5) / 4) / s;
-                double d[4] = { u, v, 21 - u, 21 - v };
+                double d[4] = { u, v, w - u, h - v };
                 int k = 0;
                 for (int i = 1; i < 4; i++)
                     if (d[i] < d[k])
@@ -1960,6 +2718,11 @@ static Im plate_drawn(int s)
     return o;
 }
 
+static Im plate_drawn(int s)
+{
+    return plate_box(21, 21, s);
+}
+
 static Im trigger(const char *text)
 {
     Im p = plate_drawn(TS);
@@ -1970,15 +2733,14 @@ static Im trigger(const char *text)
 /* The sticks' knob and their clicks: the gem dark, as the prompts' disc is */
 static Im knob(void)
 {
-    static const double base[3] = { 0.255, 0.255, 0.27 };
-    return jewel(base, TS);
+    static const double base[3] = { 0.17, 0.17, 0.18 };   /* (the stick prompts': stick()) */
+    return dark_disc(base, 1.0, TS);
 }
 
 /* The d-pad drawn at this size in the look of the game's icon; lit: 0 none, 1 n 2 s 3 w 4 e */
-static Im dpad_piece(int lit)
+static Im dpad_piece_at(int lit, int n, double s)   /* n across, s pixels a game pixel */
 {
-    const int n = 384;
-    const double s = 16, R = 10.9, hw = 3.0, lw = 0.75;
+    const double R = 10.9, hw = 3.0, lw = 0.75;
     static const double bv[6][2] = { { -11, 0.17 }, { -3, 0.27 }, { -1, 0.33 }, { 3, 0.50 }, { 7, 0.60 }, { 11, 0.74 } };
     static const double kl[4][2] = { { 3, 0.10 }, { 6, 0.32 }, { 9, 0.50 }, { 11, 0.62 } };
     static const double kr[3][2] = { { 3, 0.20 }, { 6, 0.38 }, { 11, 0.52 } };
@@ -2038,6 +2800,11 @@ static Im dpad_piece(int lit)
         }
     }
     return d;
+}
+
+static Im dpad_piece(int lit)
+{
+    return dpad_piece_at(lit, 384, 16);
 }
 
 static Im dpad_arm(int lit)              /* 1 n 2 s 3 w 4 e: the arm alone, on 192 x 192 */
@@ -2158,12 +2925,13 @@ static int build_id(const char *id, int s, Im *out)
     }
     if (!strncmp(id, "xbox/", 5)) {
         static const char *const dirs[4] = { "Dpad_Up", "Dpad_Down", "Dpad_Left", "Dpad_Right" };
-        if (strlen(n) == 1 && strchr("XYBA", n[0]))
-            *out = smooth(face((int)(strchr("XYBA", n[0]) - "XYBA")), s);
+        int k = strlen(n) == 1 && strchr("XYBA", n[0]) ? (int)(strchr("XYBA", n[0]) - "XYBA") : -1;
+        if (k >= 0)
+            *out = s_hi ? gem_at(k, s) : smooth(face(k), s);
         else if (!strcmp(n, "LB"))
-            *out = smooth(crop(s_black, 0, 0, 25, 25), s);
+            *out = s_hi ? ball_black_n(s, 0, 25 * s) : smooth(crop(s_black, 0, 0, 25, 25), s);
         else if (!strcmp(n, "RB"))
-            *out = smooth(crop(s_white, 0, 0, 13, 13), s);
+            *out = s_hi ? ball_white_n(s, 13 * s) : smooth(crop(s_white, 0, 0, 13, 13), s);
         else if (!strcmp(n, "LT") || !strcmp(n, "RT")) {
             char l[2] = { n[0], 0 };
             *out = plate_label(l, 21, 21, s, 1.0);
@@ -2268,25 +3036,36 @@ static Im game_res(Im a)
     return o;
 }
 
-#define CACHE_N 320
-static struct { char id[48]; NgbPic pic; int ok; } s_cache[CACHE_N];
+#define CACHE_N 640
+static struct { char id[56]; NgbPic pic; int ok; } s_cache[CACHE_N];
 static int s_ncache;
+
+#ifndef GP_STANDALONE
+int ngb_bind_prompt_high(void);       /* src/bindings.c: Button Resolution, 1 High */
+#else
+static int ngb_bind_prompt_high(void) { return getenv("GP_HIGH") != NULL; }
+#endif
 
 static const NgbPic *by_id(const char *id)
 {
     if (!s_have)
         return NULL;
+    int hi = ngb_bind_prompt_high();
+    char key[56];
+    snprintf(key, sizeof key, "%s%s", hi ? "high/" : "", id);   /* (both kept: the setting goes back and forth) */
     for (int i = 0; i < s_ncache; i++)
-        if (!strcmp(s_cache[i].id, id))
+        if (!strcmp(s_cache[i].id, key))
             return s_cache[i].ok ? &s_cache[i].pic : NULL;
     if (s_ncache == CACHE_N)
         return NULL;
     Im a;
+    s_hi = hi;
     int ok = build_id(id, 4, &a);
-    if (ok)
+    s_hi = 0;
+    if (ok && !hi)
         a = game_res(a);
     int i = s_ncache++;
-    snprintf(s_cache[i].id, sizeof s_cache[i].id, "%s", id);
+    snprintf(s_cache[i].id, sizeof s_cache[i].id, "%s", key);
     s_cache[i].ok = ok;
     if (ok)
         s_cache[i].pic = to_pic(a);
@@ -2329,15 +3108,19 @@ const NgbPic *ngb_gp_key_label(const char *label)
         text[n++] = *s;
     }
     text[n] = 0;
-    char id[48];
-    snprintf(id, sizeof id, "label/%s", text);
+    int hi = ngb_bind_prompt_high();
+    char id[56];
+    snprintf(id, sizeof id, "%slabel/%s", hi ? "high/" : "", text);
     for (int i = 0; i < s_ncache; i++)
         if (!strcmp(s_cache[i].id, id))
             return s_cache[i].ok ? &s_cache[i].pic : NULL;
     if (s_ncache == CACHE_N)
         return NULL;
+    s_hi = hi;
     Im a = key_g(text, 4);
-    a = game_res(a);
+    s_hi = 0;
+    if (!hi)
+        a = game_res(a);
     int i = s_ncache++;
     snprintf(s_cache[i].id, sizeof s_cache[i].id, "%s", id);
     s_cache[i].ok = 1;
@@ -2354,7 +3137,8 @@ static const char *const k_touch[] = {
     "button_a_lit", "button_b_lit", "button_x_lit", "button_y_lit", "button_black_lit", "button_white_lit",
     "trigger_l_lit", "trigger_r_lit", "back_lit", "start_lit", "click_l_lit", "click_r_lit", "nub_lit",
     "pad", "pad_lit", "dpad", "dpad_north_lit", "dpad_south_lit", "dpad_west_lit", "dpad_east_lit",
-    "swap", "swap_lit",
+    "swap", "swap_lit", "opacity", "opacity_lit", "windjump", "windjump_lit", "ninpo", "ninpo_lit",
+    "hide", "hide_lit", "hide_on", "hide_on_lit",
 };
 #define TOUCH_N ((int)(sizeof k_touch / sizeof k_touch[0]))
 static NgbPic s_touch[TOUCH_N];
@@ -2378,6 +3162,9 @@ static Im touch_base(int k)
 
 static void build_touch(void)
 {
+    /* the touch pieces are the Button Resolution High prompts at their own size: the faces fitted to the game's
+     * (gem_hi), the sticks' disc with its drawn ring (s_hi is this thread's own) */
+    s_hi = 1;
     for (int k = 0; k < 13; k++) {     /* a piece at a time, its scratch memory let go after each (a phone's) */
         Im base = touch_base(k);
         s_touch[k] = to_pic(base);
@@ -2409,11 +3196,13 @@ static void build_touch(void)
         s_touch[28 + l] = to_pic(dpad_arm(l));
         tmp_release();
     }
-    {   /* the layout switch, held as Back is */
-        Im base = swap_piece(), lit;
-        s_touch[33] = to_pic(base);
+    for (int k = 0; k < 6; k++) {   /* the layout switch, the opacity button, X+A, Ninpo and the hide button's two:
+                                     * held as Back is */
+        Im base = k == 0 ? swap_piece() : k == 1 ? opacity_piece() : k == 2 ? windjump_piece() :
+                  k == 3 ? ninpo_piece() : hide_piece(k == 5), lit;
+        s_touch[33 + 2 * k] = to_pic(base);
         lit = im_copy(base);
-        double lim = BALL_R * SMALL_S;
+        double lim = BALL_R * (k < 2 || k > 3 ? SMALL_S : BALL_S);
         for (int y = 0; y < TN; y++)
             for (int x = 0; x < TN; x++) {
                 float *p = PX(lit, x, y);
@@ -2423,9 +3212,10 @@ static void build_touch(void)
                 else
                     p[3] = clip01(p[3] * 1.9);
             }
-        s_touch[34] = to_pic(lit);
+        s_touch[34 + 2 * k] = to_pic(lit);
         tmp_release();
     }
+    s_hi = 0;
 }
 
 /* The pieces as saved by an earlier start (ngb_gp_touch_saved), shown until this start's are made -- or instead
@@ -2530,7 +3320,7 @@ static void dump_touch(const char *dir)
  * them from its first frame, before the game's textures are read, and does not make them again. version.txt,
  * written last, says which drawing of them they are; another (or none) and they are made and saved again. */
 
-#define TOUCH_ART_VERSION 5   /* raised whenever the pieces are drawn differently (and each release redraws them) */
+#define TOUCH_ART_VERSION 9   /* raised whenever the pieces are drawn differently (and each release redraws them) */
 
 unsigned char *stbi_load_from_memory(const unsigned char *buf, int len, int *x, int *y, int *comp, int req);
 void stbi_image_free(void *p);
@@ -2670,7 +3460,7 @@ static void *touch_thread(void *arg)
     (void)arg;
     build_touch();
     __atomic_store_n(&s_touch_ready, 1, __ATOMIC_RELEASE);
-    if (s_touch_dir[0] && !__atomic_load_n(&s_touch_saved_ok, __ATOMIC_ACQUIRE))
+    if (s_touch_dir[0] && !__atomic_load_n(&s_touch_saved_ok, __ATOMIC_ACQUIRE) && !s_hud_missing)
         save_touch();
     const char *dir = getenv("NGB_PROMPT_DUMP");
     if (dir && *dir)
@@ -2698,6 +3488,7 @@ int ngb_gp_ready(void)
 static void sources_done(void)
 {
     discs_init();                     /* (shared by both threads' pictures: made before the touch thread starts) */
+    balls_init();
     tmp_release();
     s_have = 1;
     const char *dir = getenv("NGB_PROMPT_DUMP");

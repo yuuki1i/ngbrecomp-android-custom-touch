@@ -41,6 +41,7 @@
 #include <string.h>
 
 #include "xbox_memory_layout.h"   /* xbox_HeapAlloc, xbox_ContiguousAlloc */
+#include "hurricane_zh.h"          /* Hurricane x2.1: the text in Chinese */
 #include "launcher.h"                 /* ngb_vsync_name, ngb_vsync_step */
 
 #define STBTT_STATIC
@@ -79,12 +80,18 @@ void ngb_pc_set_setting(int which, int value);
 enum { S_RENDER, S_TEXTURE, S_SHADOW, S_DISPLAY, S_VSYNC, S_FPS, S_WINDOW, S_ASPECT,
        S_SKIP, S_LAUNCHER, S_MSAA, S_HEALTH, S_NINPO, S_ESSENCE, S_ALLDIFF, S_SCARABS, S_ALLCOST, S_EXTRACOST,
        S_GLOW, S_QUICKFREEZE, S_QUICKSCALE, S_INFITEMS, S_INFAMMO, S_POSAUDIO, S_HUD, S_AUDIOOUT,
-       S_MISSIONS, S_ARCADE, S_MOVIES, S_LOADDETAIL, S_RTHREAD, S_INTERCEPT, S_ALLWEAP,
+       S_MISSIONS, S_ARCADE, S_MOVIES, S_LOADDETAIL, S_RTHREAD,
+       S_UNUSED31,                /* upstream's Intercept (#109), left out: x2.1 has its own; kept so the numbers stay ngb_pc_setting's */
+       S_ALLWEAP,
        S_ESSCHARGE, S_CUTSKIP, S_UNUSED35 /* (the GPU driver was) */, S_RESPONSIVE, S_ALLARM, S_ALLSCROLL,
        S_ONEHIT, S_UNLOCKS,                 /* not a setting: Cheats' row opening the Unlocks page */
-       S_HUDSTYLE, S_HUDASPECT, S_TALISMAN, S_CROSSHAIR, S_INTERP,
+       S_HUDSTYLE, S_HUDASPECT, S_TALISMAN, S_CROSSHAIR, S_INTERP,   /* (43, 44 unused here: x2.1 has its own talisman
+                                                                       switch and bow crosshair, user 2026-11-16) */
        S_UNUSED46 /* (taken, with no row: cheats_unlocked, src/ingame_menu.c) */, S_SHURIKEN,
        S_COUNT };
+_Static_assert(S_RTHREAD == 30 && S_ALLWEAP == 32 && S_ESSCHARGE == 33 && S_CUTSKIP == 34 && S_RESPONSIVE == 36 &&
+               S_HUDSTYLE == 41 && S_HUDASPECT == 42 && S_TALISMAN == 43 && S_CROSSHAIR == 44 && S_INTERP == 45 &&
+               S_SHURIKEN == 47, "the S_ numbers are ngb_pc_setting's (src/ingame_menu.c)");
 
 static const char *const s_label[S_COUNT] = {
     "Render Resolution", "Anisotropic Filtering", "Shadow Resolution",
@@ -94,7 +101,7 @@ static const char *const s_label[S_COUNT] = {
     "Golden Scarabs", "All Costumes", "Extra Costume", "Bloom", "Quick Menu Pause",
     "Quick Menu", "Infinite Items", "Infinite Projectiles", "Positional Audio", "HUD",
     "Audio Output", "Missions", "Arcade Ninja Gaiden", "Movie Theater", "Lower Detail Under Load",
-    "Multithreaded Renderer", "Intercept", "All Weapons", "Essence-Only Charging", "Skip Any Cutscene", "",
+    "Multithreaded Renderer", "", "All Weapons", "Essence-Only Charging", "Skip Any Cutscene", "",
     "Responsive Menus", "All Armlets", "All Scrolls",
     "One Hit Kill", "Unlocks", "HUD Style", "HUD Aspect", "Talisman of Rebirth",
     "Bow Crosshair", "Frame Interpolation", "", "Shuriken Icon",
@@ -131,7 +138,7 @@ static const char *const s_help[S_COUNT] = {
     "MOVIE THEATER in the main menu without earning it.",
     "Eases off detail when busy, as on the Xbox; Ryu's shadow may flicker.",
     "Drawing on a thread of its own, for slower CPUs. Needs restart.",
-    "Tap guard as a hit lands to turn it aside (the Hurricane Pack's move Black left out).",
+    "",
     "Every weapon, at Level 1 or at its highest level, with its ammunition. Turned off, they are taken back.",
     "Holding attack no longer charges an Ultimate Technique: only absorbing essence does.",
     "Start skips any movie or in-game cutscene, watched before or not. Off: as on the Xbox.",
@@ -151,61 +158,74 @@ static const char *const s_help[S_COUNT] = {
 };
 
 /* The categories: the strip's words, their rows. */
-#define CATS 7
+#define CATS 6
 #define CAT_ROWS 9
 #define CAT_CTL 5                 /* Controls: the bindings' list (src/bindings.c), not settings */
 #define CAT_CHEAT 4
 #define CAT_UNL CATS              /* Unlocks: a page of Cheats' (its row S_UNLOCKS), not on the strip */
 /* Gameplay: optional changes to how the game plays (off unless chosen; docs/quick-menu.md) */
-static const char *const s_cat_name[CATS] = { "Graphics", "Display", "Sound", "Gameplay", "Cheats", "Controls", "Menu Options" };
+static const char *const s_cat_name[CATS] = { "Graphics", "Display", "Sound", "Gameplay", "Cheats", "Controls" };
+/* Hurricane x2.1: the strip's word in Chinese when the game's text is */
+static const char *cat_name(int c)
+{
+    const char *z = ngb_zh_ctx("cat", s_cat_name[c]);
+    return z ? z : s_cat_name[c];
+}
 static const signed char s_cat_rows[CATS + 1][CAT_ROWS] = {
-    { S_RENDER, S_TEXTURE, S_MSAA, S_SHADOW, S_GLOW, S_LOADDETAIL, S_RTHREAD, S_INTERP, -1 },
-    { S_ASPECT, S_WINDOW, S_DISPLAY, S_VSYNC, S_FPS, S_HUD, S_HUDSTYLE, S_HUDASPECT, S_SKIP },
+    { S_RENDER, S_TEXTURE, S_MSAA, S_SHADOW, S_GLOW, S_LOADDETAIL, S_RTHREAD, S_INTERP, -1 },   /* -1 ends a page shorter than CAT_ROWS */
+    { S_ASPECT, S_WINDOW, S_DISPLAY, S_VSYNC, S_FPS, S_HUD, S_HUDSTYLE, S_HUDASPECT, S_SKIP },   /* (a full page) */
     { S_POSAUDIO, S_AUDIOOUT, -1 },
-    { S_QUICKSCALE, S_QUICKFREEZE, S_INTERCEPT, S_ESSCHARGE, S_CUTSKIP, S_RESPONSIVE, S_CROSSHAIR, S_SHURIKEN, -1 },
+    { S_QUICKSCALE, S_QUICKFREEZE, S_ESSCHARGE, S_CUTSKIP, S_RESPONSIVE, S_SHURIKEN, -1 },
     { S_HEALTH, S_NINPO, S_ESSENCE, S_SCARABS, S_INFITEMS, S_INFAMMO, S_ONEHIT, S_UNLOCKS, -1 },
     { -1 },
-    { S_LAUNCHER, -1 },
     { S_ALLDIFF, S_ALLCOST, S_MISSIONS, S_ARCADE, S_MOVIES, S_ALLWEAP, S_ALLARM, S_ALLSCROLL, -1 },
 };
 
 #include "bindings.h"
 #include "input/xinput_xbox.h"   /* (XBOX_BUTTON_*: the buttons the prompts picture) */
-/* The list's rows: first the settings (#274: below the actions they went unseen) -- On/Off rows: Invert Camera
- * X and Y (the third-person camera, #26), Invert First-Person X (#33, #63; its up/down is the game's own 1st
- * Person Camera Control), Start in Third Person (#23), Start+Back Reset; then Camera Sensitivity and Button
- * Prompts; then the actions, from CTL_BIND0 (action = row - CTL_BIND0); then Default Controls */
-#define CTL_INVX 0
-#define CTL_RESET 4               /* Start+Back Reset (#195) */
-#define CTL_MOUSE 5               /* Camera Sensitivity: a value, Left / Right (#67) */
-#define CTL_PROMPTS 6             /* Button Prompts: Auto, Xbox, PlayStation, Nintendo, PC (#113, #170) */
-#define CTL_BIND0 7               /* the first action's row */
+/* The list's rows: first the settings (#274: below the actions they went unseen), the camera's together, then the
+ * actions, from CTL_BIND0 (action = row - CTL_BIND0), then Default Controls. Hurricane: no Invert Camera X / Y, Invert
+ * First-Person X, Start in Third Person -- x2.1 has its own camera option (控制器设置 > 视角设定, localization docs/18)
+ * and starts every load in the third-person camera, which these would invert or change again (user 2026-10-17,
+ * 2026-10-22). Those four sit before row 0 (CTL_INVX -4), so the toggle tables keep upstream's indexes; shown: D-Pad
+ * Camera While Charging (#150, user 2026-11-30), Camera Sensitivity (#67), Start+Back Reset (#195, kept by the user
+ * 2026-11-09), Button Prompts (#113), Button Resolution. The order settings-first: user 2026-11-25. */
+#define CTL_INVX (-4)             /* (the four camera rows: not shown; row 0 is the fifth toggle, D-Pad Camera) */
+#define CTL_MOUSE 1               /* Camera Sensitivity: a value, Left / Right (#67); 0 is D-Pad Camera While Charging (#150) */
+#define CTL_RESET 2               /* Start+Back Reset (#195): an On/Off row after the camera's */
+#define CTL_PROMPTS 3             /* Button Prompts: Auto, Xbox, PlayStation, Nintendo, PC (#113, #170) */
+#define CTL_RES 4                 /* Button Resolution: Original, High (src/bindings.c) */
+#define CTL_BIND0 5               /* the first action's row */
 #define CTL_DEF  (CTL_BIND0 + A_COUNT)
-#define CTL_TOUCH (CTL_DEF + 1)       /* open the on-screen touch layout editor */
-#define CTL_ROWS (CTL_TOUCH + 1)
+#define CTL_ROWS (CTL_DEF + 1)
 #define CTL_IS_BIND(r) ((r) >= CTL_BIND0 && (r) < CTL_DEF)
-#define CTL_TOGGLE(r) ((r) >= CTL_INVX && (r) <= CTL_RESET)
-static const char *const s_ctl_toggle_name[5] = {
-    "Invert Camera X", "Invert Camera Y", "Invert First-Person X", "Start in Third Person", "Start+Back Reset",
+#define CTL_TOGGLE(r) (((r) >= CTL_INVX && (r) <= CTL_INVX + 4) || (r) == CTL_RESET)
+#define CTL_TOGGLE_K(r) ((r) == CTL_RESET ? 5 : (r) - CTL_INVX)   /* (its place in the two lists below) */
+static const char *const s_ctl_toggle_name[6] = {
+    "Invert Camera X", "Invert Camera Y", "Invert First-Person X", "Start in Third Person",
+    "D-Pad Camera While Charging", "Start+Back Reset",
 };
-static const char *const s_ctl_toggle_help[5] = {
+static const char *const s_ctl_toggle_help[6] = {
     "Turns the third-person camera the other way left and right (play only).",
     "Turns the third-person camera the other way up and down (play only).",
     "Turns the first-person view the other way left and right (play only).",
     "After loading, the right stick turns the camera instead of looking in first person.",
+    "While charging an Ultimate Technique the d-pad turns the camera; the left stick still aims the release.",
     "Holding Start and Back (Select) goes back to the title screen. Off: the game ignores it.",
 };
 static int ctl_toggle_get(int r)
 {
-    int k = r - CTL_INVX;
-    return k == 4 ? ngb_bind_soft_reset() : k == 3 ? ngb_bind_third_person_start()
+    int k = CTL_TOGGLE_K(r);
+    return k == 5 ? ngb_bind_soft_reset() : k == 4 ? ngb_bind_dpad_camera() : k == 3 ? ngb_bind_third_person_start()
          : k == 2 ? ngb_bind_invert(1, 0) : ngb_bind_invert(0, k);
 }
 static void ctl_toggle_flip(int r)
 {
-    int k = r - CTL_INVX;
-    if (k == 4)
+    int k = CTL_TOGGLE_K(r);
+    if (k == 5)
         ngb_bind_set_soft_reset(!ngb_bind_soft_reset());
+    else if (k == 4)
+        ngb_bind_set_dpad_camera(!ngb_bind_dpad_camera());
     else if (k == 3)
         ngb_bind_set_third_person_start(!ngb_bind_third_person_start());
     else if (k == 2)
@@ -244,7 +264,6 @@ static void value_text(int row, char *out, size_t n)
     case S_QUICKSCALE: if (v) snprintf(out, n, "%d%%", v); else snprintf(out, n, "Off"); break;
     case S_POSAUDIO: snprintf(out, n, "%s", v == 3 ? "Mixed" : v == 2 ? "Clear" : v ? "Console" : "Off"); break;
     case S_AUDIOOUT: snprintf(out, n, "%s", v == 2 ? "5.1" : v ? "Stereo" : "Auto"); break;
-    case S_INTERCEPT: snprintf(out, n, "%s", v == 2 ? "Hurricane" : v ? "Black" : "Off"); break;
     case S_HUDSTYLE: snprintf(out, n, "%s", v ? "Compact" : "Original"); break;
     case S_GLOW: snprintf(out, n, "%s", v == 3 ? "Off" : "On"); break;
     case S_INTERP: snprintf(out, n, "%s", v == 3 ? "2x" : v == 2 ? "Half Rate" : v ? "Full Rate" : "Off"); break;
@@ -310,7 +329,6 @@ static void change(int row, int step)
         ngb_pc_set_setting(row, ngb_glow_step(v, step));
         break;
     case S_AUDIOOUT:
-    case S_INTERCEPT:
     case S_ALLWEAP:                                   /* Off, Level 1, Max Level */
         ngb_pc_set_setting(row, (v + (step > 0 ? 1 : 2)) % 3);
         break;
@@ -329,169 +347,6 @@ static void change(int row, int step)
         ngb_pc_set_setting(row, !v);
         break;
     }
-}
-
-/* Host settings overlay API: the same rows and values as the in-game pause Settings pages. */
-#define NGB_MENU_ROW_TOUCH 1000
-#define NGB_MENU_TOUCH_BASE 1100
-#define NGB_MENU_TOUCH_ROWS 20
-/* The unified Android menu has one Controls centre, not the legacy bindings tab.
- * Visible tabs: Graphics, Display, Sound, Gameplay, Cheats, Menu Options, Touch. */
-int ngb_menu_tab_count(void) { return CATS; }
-const char *ngb_menu_tab_name(int tab) {
-    if (tab == CATS - 1) return "Touch";
-    int actual = tab >= CAT_CTL ? tab + 1 : tab;
-    return tab >= 0 && actual < CATS ? s_cat_name[actual] : "";
-}
-#define NGB_MENU_CTL_BASE 50
-#define NGB_MENU_CTL_MOUSE 55
-#define NGB_MENU_CTL_PROMPTS 56
-#define NGB_MENU_BIND_BASE 100
-static int s_menu_bind_slot; /* keyboard 1, keyboard 2, controller */
-int ngb_touch_bind_count(void) { return A_COUNT; }
-int ngb_touch_bind_slot(void) { return s_menu_bind_slot; }
-void ngb_touch_bind_slot_change(int dir) { s_menu_bind_slot = (s_menu_bind_slot + dir + 3) % 3; }
-const char *ngb_touch_bind_name(int action) { return action >= 0 && action < A_COUNT ? ngb_bind_name(action) : ""; }
-int ngb_touch_bind_value(int action) { return action >= 0 && action < A_COUNT ? ngb_bind_get(action, s_menu_bind_slot) : 0; }
-void ngb_touch_bind_capture(int action) { if (action >= 0 && action < A_COUNT) ngb_bind_capture_begin(action, s_menu_bind_slot); }
-int ngb_touch_bind_capturing(void) { return ngb_bind_capturing(); }
-
-int ngb_menu_tab_row_count(int tab) {
-    if (tab == CATS - 1) return NGB_MENU_TOUCH_ROWS;
-    int actual = tab >= CAT_CTL ? tab + 1 : tab;
-    if (actual < 0 || actual >= CATS) return 0;
-    tab = actual;
-    if (tab == CAT_CHEAT) {
-        int n = 0; while (n < CAT_ROWS && s_cat_rows[tab][n] >= 0 && s_cat_rows[tab][n] != S_UNLOCKS) n++;
-        int u = 0; while (u < CAT_ROWS && s_cat_rows[CAT_UNL][u] >= 0) u++;
-        return n + u;
-    }
-    int n = 0; while (n < CAT_ROWS && s_cat_rows[tab][n] >= 0) n++;
-    return n;
-}
-int ngb_menu_tab_row(int tab, int index) {
-    if (tab == CATS - 1) return index >= 0 && index < NGB_MENU_TOUCH_ROWS ? NGB_MENU_TOUCH_BASE + index : -1;
-    int actual = tab >= CAT_CTL ? tab + 1 : tab;
-    if (actual < 0 || actual >= CATS || index < 0 || index >= ngb_menu_tab_row_count(tab)) return -1;
-    tab = actual;
-    if (tab == CAT_CHEAT) {
-        int n = 0; while (n < CAT_ROWS && s_cat_rows[tab][n] >= 0 && s_cat_rows[tab][n] != S_UNLOCKS) n++;
-        return index < n ? s_cat_rows[tab][index] : s_cat_rows[CAT_UNL][index - n];
-    }
-    return s_cat_rows[tab][index];
-}
-const char *ngb_menu_row_label(int row) {
-    static const char *const touch[] = {
-        "Touch Control Center", "Layout Preset", "Touch Vibration", "Camera Swipe",
-        "Selected Control", "Control Enabled", "Control Size", "Control Opacity",
-        "Control Color", "Control Shape", "Custom Image", "Ninpo Combo",
-        "Wind Run Combo", "Custom Combo 1", "Custom Combo 2", "Custom Combo 3",
-        "Custom Combo 4", "Import Custom Image", "Add Custom Combo", "Delete Selected"
-    };
-    if (row >= NGB_MENU_TOUCH_BASE && row < NGB_MENU_TOUCH_BASE + NGB_MENU_TOUCH_ROWS)
-        return touch[row - NGB_MENU_TOUCH_BASE];
-    static const char *const ctl[] = { "Invert Camera X", "Invert Camera Y", "Invert First-Person X",
-        "Start in Third Person", "Start+Back Reset", "Camera Sensitivity", "Button Prompts" };
-    if (row >= NGB_MENU_CTL_BASE && row < NGB_MENU_CTL_BASE + 5) return ctl[row - NGB_MENU_CTL_BASE];
-    if (row == NGB_MENU_CTL_MOUSE) return ctl[5];
-    if (row == NGB_MENU_CTL_PROMPTS) return ctl[6];
-    if (row >= NGB_MENU_BIND_BASE && row < NGB_MENU_BIND_BASE + A_COUNT) return ngb_bind_name(row - NGB_MENU_BIND_BASE);
-    return row == NGB_MENU_ROW_TOUCH ? "Touch Layout Editor" :
-           row >= 0 && row < S_COUNT ? s_label[row] : "";
-}
-const char *ngb_menu_row_help(int row) {
-    static const char *const help[] = {
-        "Open the dedicated Android touch-control centre. Change touch settings directly by tapping; open the visual editor from inside it.",
-        "Switch between Default, Classic and Custom layouts. Each preset is saved separately.",
-        "Turn touch vibration feedback on or off.",
-        "Allow swipes on empty screen space to move the camera.",
-        "Choose which on-screen control the following appearance and enable settings edit.",
-        "Show or hide the selected on-screen control.",
-        "Adjust the selected control's size from 50% to 200%.",
-        "Adjust the selected control's transparency.",
-        "Cycle the selected control's accent color.",
-        "Choose a round, square or diamond control outline.",
-        "Toggle the imported image skin for the selected button or combo.",
-        "Choose the Ninpo combo, including 360-degree stick sweep followed by Y.",
-        "Choose the Wind Run combo.",
-        "Choose the button combination assigned to custom combo 1.",
-        "Choose the button combination assigned to custom combo 2.",
-        "Choose the button combination assigned to custom combo 3.",
-        "Choose the button combination assigned to custom combo 4.",
-        "Open Android's image picker and apply the selected image to the selected control.",
-        "Add the next available custom combo button to the touch layout.",
-        "Hide the currently selected touch control."
-    };
-    if (row >= NGB_MENU_TOUCH_BASE && row < NGB_MENU_TOUCH_BASE + NGB_MENU_TOUCH_ROWS)
-        return help[row - NGB_MENU_TOUCH_BASE];
-    if (row >= NGB_MENU_CTL_BASE && row < NGB_MENU_CTL_BASE + 5) return s_ctl_toggle_help[row - NGB_MENU_CTL_BASE];
-    if (row == NGB_MENU_CTL_MOUSE) return "Camera sensitivity for the right stick and mouse-look.";
-    if (row == NGB_MENU_CTL_PROMPTS) return "Choose the button symbols shown by the game: Auto, Xbox, PlayStation, Nintendo or PC.";
-    return row == NGB_MENU_ROW_TOUCH ? "Open the touch editor over the game. Drag controls, resize them and adjust their appearance." :
-           row >= 0 && row < S_COUNT ? s_help[row] : "";
-}
-int ngb_touch_menu_get(int item);
-void ngb_touch_menu_change(int item, int dir);
-void ngb_touch_menu_set(int item, int value);
-void ngb_touch_menu_activate(int item);
-int ngb_menu_row_get(int row) {
-    if (row >= NGB_MENU_TOUCH_BASE && row < NGB_MENU_TOUCH_BASE + NGB_MENU_TOUCH_ROWS) return ngb_touch_menu_get(row - NGB_MENU_TOUCH_BASE);
-    if (row >= NGB_MENU_CTL_BASE && row < NGB_MENU_CTL_BASE + 5) return ctl_toggle_get(row - NGB_MENU_CTL_BASE);
-    if (row == NGB_MENU_CTL_MOUSE) return ngb_bind_mouse_sensitivity();
-    if (row == NGB_MENU_CTL_PROMPTS) return ngb_bind_prompts();
-    if (row >= NGB_MENU_BIND_BASE && row < NGB_MENU_BIND_BASE + A_COUNT) return ngb_bind_get(row - NGB_MENU_BIND_BASE, s_menu_bind_slot);
-    return row == NGB_MENU_ROW_TOUCH ? 0 : ngb_pc_setting(row);
-}
-void ngb_menu_row_value(int row, char *out, size_t n) {
-    static const char *const presets[] = { "Default", "Classic", "Custom" };
-    static const char *const combos[] = { "A+B", "A+X", "A+Y", "B+X", "B+Y", "X+Y", "360Y" };
-    if (!n) return;
-    if (row >= NGB_MENU_TOUCH_BASE && row < NGB_MENU_TOUCH_BASE + NGB_MENU_TOUCH_ROWS) {
-        int item = row - NGB_MENU_TOUCH_BASE, v = ngb_touch_menu_get(item);
-        if (item == 0 || item == 17 || item == 18 || item == 19) snprintf(out, n, "OPEN");
-        else if (item == 1) snprintf(out, n, "%s", presets[v >= 0 && v < 3 ? v : 0]);
-        else if (item == 2 || item == 3 || item == 5 || item == 10) snprintf(out, n, "%s", v ? "On" : "Off");
-        else if (item == 4) { static const char *const controls[] = { "Left Stick", "Right Stick", "D-Pad", "A", "B", "X", "Y", "LB", "RB", "LT", "RT", "Back", "Start", "LS", "RS", "Layout", "Ninpo", "Wind Run", "Custom 1", "Custom 2", "Custom 3", "Custom 4" }; snprintf(out,n,"%s",v>=0&&v<22?controls[v]:"Left Stick"); }
-        else if (item == 6 || item == 7) snprintf(out,n,"%d%%",v);
-        else if (item == 8) { static const char *const colors[]={"White","Blue","Red","Green","Gold","Violet"}; snprintf(out,n,"%s",v>=0&&v<6?colors[v]:"White"); }
-        else if (item == 9) { static const char *const shapes[]={"Round","Square","Diamond"}; snprintf(out,n,"%s",v>=0&&v<3?shapes[v]:"Round"); }
-        else snprintf(out, n, "%s", combos[v >= 0 && v < 7 ? v : 0]);
-        return;
-    }
-    if (row >= NGB_MENU_CTL_BASE && row < NGB_MENU_CTL_BASE + 5)
-        snprintf(out, n, "%s", ngb_menu_row_get(row) ? "On" : "Off");
-    else if (row == NGB_MENU_CTL_MOUSE)
-        snprintf(out, n, "%d%%", ngb_bind_mouse_sensitivity());
-    else if (row == NGB_MENU_CTL_PROMPTS)
-        snprintf(out, n, "%s", ngb_bind_prompts_name(ngb_bind_prompts()));
-    else if (row >= NGB_MENU_BIND_BASE && row < NGB_MENU_BIND_BASE + A_COUNT) {
-        int in = ngb_bind_get(row - NGB_MENU_BIND_BASE, s_menu_bind_slot);
-        char name[64]; ngb_bind_input_name(in, name, sizeof name);
-        snprintf(out, n, "%s: %s", s_menu_bind_slot == 0 ? "Key 1" : s_menu_bind_slot == 1 ? "Key 2" : "Pad", name);
-    } else if (row == NGB_MENU_ROW_TOUCH) snprintf(out, n, "OPEN");
-    else if (row >= 0 && row < S_COUNT) value_text(row, out, n);
-    else out[0] = 0;
-}
-void ngb_menu_row_change(int row, int dir) {
-    if (row >= NGB_MENU_TOUCH_BASE && row < NGB_MENU_TOUCH_BASE + NGB_MENU_TOUCH_ROWS) ngb_touch_menu_change(row - NGB_MENU_TOUCH_BASE, dir);
-    else if (row >= NGB_MENU_CTL_BASE && row < NGB_MENU_CTL_BASE + 5) ctl_toggle_flip(row - NGB_MENU_CTL_BASE);
-    else if (row == NGB_MENU_CTL_MOUSE) ngb_bind_step_mouse_sensitivity(dir);
-    else if (row == NGB_MENU_CTL_PROMPTS) ngb_bind_step_prompts(dir);
-    else if (row >= NGB_MENU_BIND_BASE && row < NGB_MENU_BIND_BASE + A_COUNT) s_menu_bind_slot = (s_menu_bind_slot + dir + 3) % 3;
-    else if (row != NGB_MENU_ROW_TOUCH && row >= 0 && row < S_COUNT) change(row, dir);
-}
-void ngb_menu_row_set(int row, int value) {
-    if (row >= NGB_MENU_TOUCH_BASE && row < NGB_MENU_TOUCH_BASE + NGB_MENU_TOUCH_ROWS) { ngb_touch_menu_set(row - NGB_MENU_TOUCH_BASE, value); }
-    else if (row >= NGB_MENU_CTL_BASE && row < NGB_MENU_CTL_BASE + 5) {
-        int r = row - NGB_MENU_CTL_BASE;
-        if (ctl_toggle_get(r) != !!value) ctl_toggle_flip(r);
-    } else if (row == NGB_MENU_CTL_MOUSE) {
-        for (int i = 0; i < 40 && ngb_bind_mouse_sensitivity() != value; i++)
-            ngb_bind_step_mouse_sensitivity(ngb_bind_mouse_sensitivity() < value ? 1 : -1);
-    } else if (row == NGB_MENU_CTL_PROMPTS) {
-        for (int i = 0; i < 8 && ngb_bind_prompts() != value; i++)
-            ngb_bind_step_prompts(ngb_bind_prompts() < value ? 1 : -1);
-    } else if (row != NGB_MENU_ROW_TOUCH && row >= 0 && row < S_COUNT) ngb_pc_set_setting(row, value);
 }
 
 /* ---------- pictures: RGBA (0xAARRGGBB) to and from the guest ---------- */
@@ -531,7 +386,7 @@ static uint32_t *read_texture(uint32_t hdr, uint32_t pal_hdr, int *w, int *h)
     uint32_t fmt = MEM32(hdr + 0xC), data = MEM32(hdr + 4) | 0x80000000u;
     unsigned kind = fmt >> 8 & 0xFF, lw = fmt >> 20 & 0xF, lh = fmt >> 24 & 0xF;
     uint32_t mx, my, *px;
-    if ((kind != 0x0B && kind != 0x06) || lw > 10 || lh > 10)
+    if ((kind != 0x0B && kind != 0x06) || lw > 10 || lh > 11)   /* (Hurricane: up to 2048 high, x2.1's font pages) */
         return NULL;
     if (kind == 0x0B && !pal_hdr)
         return NULL;
@@ -762,6 +617,11 @@ static float game_text(uint8_t *m, int w, int h, const char *s, float px, float 
 static float draw_text(uint8_t *m, int w, int h, const stbtt_fontinfo *f,
                        const char *s, float px, float sx, float x, float base)
 {
+    {   /* Hurricane x2.1: in Chinese while the game's text is */
+        const char *z = ngb_zh(s);
+        if (z || ngb_zh_is_wide(s))
+            return ngb_zh_text(m, w, h, z ? z : s, px, sx, x, base);
+    }
     if (s_game_font)
         return game_text(m, w, h, s, px, sx, x, base);
     float scale = stbtt_ScaleForPixelHeight(f, px), x0 = x;
@@ -792,6 +652,11 @@ static float draw_text(uint8_t *m, int w, int h, const stbtt_fontinfo *f,
 
 static float text_width(const stbtt_fontinfo *f, const char *s, float px, float sx)
 {
+    {
+        const char *z = ngb_zh(s);
+        if (z || ngb_zh_is_wide(s))
+            return ngb_zh_text(NULL, 0, 0, z ? z : s, px, sx, 0, 0);
+    }
     if (s_game_font)
         return game_text(NULL, 0, 0, s, px, sx, 0, 0);
     float scale = stbtt_ScaleForPixelHeight(f, px), x = 0;
@@ -805,12 +670,42 @@ static float text_width(const stbtt_fontinfo *f, const char *s, float px, float 
     return x;
 }
 
+/* Hurricane x2.1: a word drawn as a picture (src/hurricane_zh_data.c) into m (mw x mh, max) at (ox, oy), kx / ky
+ * texels of m a texel of it (each texel of m the mean of the picture's under it). Returns its width in m. */
+static float art_blit(uint8_t *m, int mw, int mh, const NgbZhArt *a, float ox, float oy, float kx, float ky)
+{
+    int X0 = (int)floorf(ox), Y0 = (int)floorf(oy), X1 = (int)ceilf(ox + a->w * kx), Y1 = (int)ceilf(oy + a->h * ky);
+    for (int Y = Y0; Y < Y1; Y++)
+        for (int X = X0; X < X1; X++) {
+            if (X < 0 || Y < 0 || X >= mw || Y >= mh)
+                continue;
+            float sum = 0;
+            for (int j = 0; j < 4; j++)
+                for (int i = 0; i < 4; i++) {
+                    int u = (int)floorf((X + (i + 0.5f) / 4 - ox) / kx), v = (int)floorf((Y + (j + 0.5f) / 4 - oy) / ky);
+                    if (u >= 0 && v >= 0 && u < a->w && v < a->h)
+                        sum += a->a[v * a->w + u];
+                }
+            uint8_t b = (uint8_t)lroundf(sum / 16);
+            if (b > m[Y * mw + X])
+                m[Y * mw + X] = b;
+        }
+    return a->w * kx;
+}
+
 /* The tab's word in the plates' style: a tall capital, the rest smaller, a
  * little condensed, fitted into box (w x h) centred on (cx, cy). */
 static void tab_word(uint8_t *m, int mw, int mh, float cx, float cy, float bw, float bh)
 {
     static uint8_t tmp[400 * 160];
     const float cap = 58, rest = 40, sx = 0.82f, base = 110;
+    {   /* Hurricane x2.1: 设置 as x2.1 draws its other tabs' words, on its 128 x 64 plate */
+        const NgbZhArt *a = ngb_zh_art("Settings");
+        if (a) {
+            art_blit(m, mw, mh, a, 0, 0, (float)mw / a->w, (float)mh / a->h);
+            return;
+        }
+    }
     memset(tmp, 0, sizeof tmp);
     {   /* always the typeface: it looks like the other plates' lettering */
         int game = s_game_font;
@@ -997,7 +892,8 @@ static void make_glow(uint32_t *px, int w, int h)
 
 static struct {
     int page, focused, row, vals[S_COUNT];   /* page: 0 Settings, 1 Exit */
-} s_drawn = { -1, -1, -1, { 0 } };
+    int zh;                                  /* Hurricane x2.1: drawn in Chinese */
+} s_drawn = { -1, -1, -1, { 0 }, 0 };
 
 static void page_fill(uint32_t *px, float x, float y, float w, float h,
                       uint32_t rgb, float a0, float a1)
@@ -1088,7 +984,7 @@ static float s_cat_x[CATS][2];
 /* Cheats on the strip only once they are unlocked: "Do you want to use cheats?" Yes in RECOMP SETTINGS
  * (src/pc_menu.c), or one already on (ngb_cheats_unlocked). Until then the pause menu has no Cheats at all. */
 int ngb_cheats_unlocked(void);        /* src/ingame_menu.c */
-static int cat_shown(int c) { return c != CAT_CTL && (c != CAT_CHEAT || ngb_cheats_unlocked()); }
+static int cat_shown(int c) { return c != CAT_CHEAT || ngb_cheats_unlocked(); }
 
 /* row -1 is the strip. */
 /* ---------- Controls ---------- */
@@ -1141,10 +1037,12 @@ static void draw_controls(uint32_t *px, uint8_t *m, int focused, int row)
         if (CTL_TOGGLE(r)) {                           /* the camera's On/Off rows */
             if (sel)
                 page_fill(px, 10, y + 2, 440, ROW_H - 4, 0x6E64DC, 0.85f, 0.05f);
-            page_text_fit(px, m, s_ctl_toggle_name[r - CTL_INVX], CTL_NAME_X + 6, y + 19, 18,
+            page_text_fit(px, m, s_ctl_toggle_name[CTL_TOGGLE_K(r)], CTL_NAME_X + 6, y + 19, 18,
                           sel ? 0xF5EB5A : focused ? 0xE6E6EB : 0xA0A0A8, 0, 260);
-            page_text(px, m, ctl_toggle_get(r) ? "On" : "Off", s_ctl_cx[2], y + 18, 15,
-                      sel ? 0xFFFFFF : 0xC8C8D0, 1);
+            const char *v = ctl_toggle_get(r) ? "On" : "Off", *vz = ngb_zh(v);   /* (Hurricane: in Chinese) */
+            char sv[32];
+            snprintf(sv, sizeof sv, "%s%s%s", sel ? "< " : "", vz ? vz : v, sel ? " >" : "");   /* (Left / Right flip it too) */
+            page_text(px, m, sv, 441, y + 18, 15, sel ? 0xFFFFFF : 0xC8C8D0, 2);   /* (right, as the value rows below) */
             continue;
         }
         if (r == CTL_MOUSE) {
@@ -1162,16 +1060,21 @@ static void draw_controls(uint32_t *px, uint8_t *m, int focused, int row)
                 page_fill(px, 10, y + 2, 440, ROW_H - 4, 0x6E64DC, 0.85f, 0.05f);
             page_text_fit(px, m, "Button Prompts", CTL_NAME_X + 6, y + 19, 18,
                           sel ? 0xF5EB5A : focused ? 0xE6E6EB : 0xA0A0A8, 0, 260);
-            char v[32];
-            snprintf(v, sizeof v, "%s%s%s", sel ? "< " : "", ngb_bind_prompts_name(ngb_bind_prompts()), sel ? " >" : "");
+            char v[48];   /* Hurricane: the name's Chinese before the arrows go round it ("< Auto >" is not in the table) */
+            const char *pn = ngb_bind_prompts_name(ngb_bind_prompts()), *pz = ngb_zh(pn);
+            snprintf(v, sizeof v, "%s%s%s", sel ? "< " : "", pz ? pz : pn, sel ? " >" : "");
             page_text(px, m, v, 441, y + 18, 15, sel ? 0xFFFFFF : 0xC8C8D0, 2);   /* (right: clear of the bar at 446) */
             continue;
         }
-        if (r == CTL_TOUCH) {
-            if (sel) page_fill(px, 10, y + 2, 440, ROW_H - 4, 0x24518A, 0.88f, 0.08f);
-            page_text(px, m, "Touch Layout Editor", CTL_NAME_X + 6, y + 19, 19,
-                      sel ? 0xF5EB5A : focused ? 0xE6E6EB : 0xA0A0A8, 0);
-            page_text(px, m, "OPEN", 438, y + 18, 14, sel ? 0xFFFFFF : 0x8C8C96, 2);
+        if (r == CTL_RES) {
+            if (sel)
+                page_fill(px, 10, y + 2, 440, ROW_H - 4, 0x6E64DC, 0.85f, 0.05f);
+            page_text_fit(px, m, "Button Resolution", CTL_NAME_X + 6, y + 19, 18,
+                          sel ? 0xF5EB5A : focused ? 0xE6E6EB : 0xA0A0A8, 0, 260);
+            char v[48];
+            const char *rn = ngb_bind_prompt_high() ? "High" : "Original", *rz = ngb_zh(rn);   /* (Hurricane: in Chinese) */
+            snprintf(v, sizeof v, "%s%s%s", sel ? "< " : "", rz ? rz : rn, sel ? " >" : "");
+            page_text(px, m, v, 441, y + 18, 15, sel ? 0xFFFFFF : 0xC8C8D0, 2);
             continue;
         }
         if (r == CTL_DEF) {                            /* Default Controls */
@@ -1238,14 +1141,14 @@ static void draw_controls(uint32_t *px, uint8_t *m, int focused, int row)
              : "Press the controller's button (wait to cancel).";
     else if (focused && row == CTL_DEF)
         help = "Every action as it was.";
-    else if (focused && row == CTL_TOUCH)
-        help = "Return to the game and edit touch buttons, sticks, size, position and appearance on screen.";
     else if (focused && CTL_TOGGLE(row))
-        help = s_ctl_toggle_help[row - CTL_INVX];
+        help = s_ctl_toggle_help[CTL_TOGGLE_K(row)];
     else if (focused && row == CTL_MOUSE)
         help = "How fast the right stick and the mouse turn the camera (play only).";
     else if (focused && row == CTL_PROMPTS)
         help = "The buttons the prompts show. Auto: whichever controller or keyboard is in use.";
+    else if (focused && row == CTL_RES)
+        help = "Original: as sharp as the game's own buttons. High: drawn sharper, the Xbox buttons too.";
     else if (focused && row >= 0)
         help = s_ctl_col == 2 && ngb_bind_pad_fixed(row - CTL_BIND0) ? ngb_bind_help(row - CTL_BIND0)
              : ngb_pad_prompts_ps() ? "Cross: change   Square / Delete: clear   (play only; the menus keep theirs)"
@@ -1275,7 +1178,7 @@ static void draw_page(int focused, int cat, int row)
         int shown = 0;
         for (int c = 0; c < CATS; c++)
             if (cat_shown(c)) {
-                words += text_width(&s_font_body, s_cat_name[c], fs * k, 1.0f) / k;
+                words += text_width(&s_font_body, cat_name(c), fs * k, 1.0f) / k;
                 shown++;
             }
         gap = (440 - 2 * STRIP_X0 - words) / (shown - 1);
@@ -1290,11 +1193,11 @@ static void draw_page(int focused, int cat, int row)
             s_cat_x[c][0] = s_cat_x[c][1] = -1;     /* (no place for the mouse either) */
             continue;
         }
-        float w = text_width(&s_font_body, s_cat_name[c], fs * k, 1.0f) / k;
+        float w = text_width(&s_font_body, cat_name(c), fs * k, 1.0f) / k;
         int on = c == (cat == CAT_UNL ? CAT_CHEAT : cat), sel = focused && row < 0 && on;
         if (sel)
             page_fill(px, x - 6, STRIP_Y + 3, w + 12, STRIP_H - 6, 0x6E64DC, 0.75f, 0.75f);
-        page_text(px, m, s_cat_name[c], x, STRIP_Y + 19, fs,
+        page_text(px, m, cat_name(c), x, STRIP_Y + 19, fs,
                   sel ? 0xFFFFFF : on ? 0xC8C4FF : 0x8C8C96, 0);
         s_cat_x[c][0] = x - 6;
         s_cat_x[c][1] = x + w + 6;
@@ -1328,15 +1231,22 @@ static void draw_page(int focused, int cat, int row)
         }
     }
     if (focused && row >= 0 && row < n)
-        {   /* a help of two lines: split at its \n */
-            const char *h = s_help[s_cat_rows[cat][row]], *nl = strchr(h, '\n');
-            const int hy = n > 8 ? 4 : 0;
+        {   /* a help of two lines: split at its \n (Hurricane x2.1: the Chinese of the whole help, then split) */
+            const char *h = s_help[s_cat_rows[cat][row]], *zh = ngb_zh(h), *nl;
+            if (zh)
+                h = zh;
+            nl = strchr(h, '\n');
+            const int hy = n > 8 ? 4 : 0;   /* (upstream: a full page's help 4 lower) */
             char first[160];
             if (nl && (size_t)(nl - h) < sizeof first) {
                 memcpy(first, h, (size_t)(nl - h));
                 first[nl - h] = 0;
-                page_text_fit(px, m, first, 445, SET_HELP_Y + hy, 15, 0xFFFFFF, 2, 440);
-                page_text_fit(px, m, nl + 1, 445, SET_HELP_Y + hy + 18, 15, 0xFFFFFF, 2, 440);
+                /* Hurricane: a line higher, so the second is where a help of one line is (below it the game's
+                 * Back prompt, which upstream's second line ran into); still clear of an eighth row (ROW_Y0 + 192).
+                 * A full page (nine rows) has no room above: there the lines as upstream draws them. */
+                const int y1 = n > 8 ? SET_HELP_Y + hy : SET_HELP_Y - 18;
+                page_text_fit(px, m, first, 445, y1, 15, 0xFFFFFF, 2, 440);
+                page_text_fit(px, m, nl + 1, 445, y1 + 18, 15, 0xFFFFFF, 2, 440);
             } else {
                 page_text_fit(px, m, h, 445, SET_HELP_Y + hy, 15, 0xFFFFFF, 2, 440);
             }
@@ -1417,12 +1327,18 @@ static int styled_word(uint32_t *px, int w, int h, const stbtt_fontinfo *f, cons
                        float sx, int x, const Style *st, int shadow)
 {
     float cap = (float)(st->bot - st->top + 1), size = cap_px(f, cap);
-    int game = s_game_font;
-    s_game_font = 0;
-    int ww = (int)ceilf(text_width(f, word, size, sx)) + 2;
     uint8_t *m = calloc((size_t)w * h, 1);
-    draw_text(m, w, h, f, word, size, sx, (float)x, (float)st->bot + 1);
-    s_game_font = game;
+    int ww;
+    const NgbZhArt *art = ngb_zh_art(word);
+    if (art) {   /* Hurricane x2.1: as x2.1's Options words, rows 0-19 of the picture's 32 its letters */
+        ww = (int)ceilf(art_blit(m, w, h, art, (float)x, (float)st->top, cap / 20, cap / 20)) + 2;
+    } else {
+        int game = s_game_font;
+        s_game_font = 0;
+        ww = (int)ceilf(text_width(f, word, size, sx)) + 2;
+        draw_text(m, w, h, f, word, size, sx, (float)x, (float)st->bot + 1);
+        s_game_font = game;
+    }
     float *sh = malloc(sizeof *sh * w * h);
     for (int y = 0; y < h; y++)
         for (int X = 0; X < w; X++) {
@@ -1512,7 +1428,7 @@ static int rp_make_words(uint32_t hdr, uint32_t pal)
         s_rp_uv[i][0] = (float)(w - 6) / w;
         s_rp_uv[i][1] = (float)(w - 2) / w;
     }
-    int ok = x < w - 8 && make_texture(&s_rp[1].t, w, h, MEM32(hdr + 0xC) & 0xFF);
+    int ok = x < w - 8 && (s_rp[1].t.hdr || make_texture(&s_rp[1].t, w, h, MEM32(hdr + 0xC) & 0xFF));
     if (ok)
         upload(&s_rp[1].t, px);
     free(px);
@@ -1539,6 +1455,8 @@ static int rp_skip(uint32_t id)
     return 1;
 }
 
+void ngb_recomp_pictures_off(void);
+
 /* Each sprite the game queues while RECOMP SETTINGS is open: ours in place. */
 static void rp_check(uint32_t id)
 {
@@ -1556,9 +1474,17 @@ static void rp_check(uint32_t id)
     uint32_t entry = 0x8DBB28 + MEM32(def + 0x10) * 8;
     if (s_rp[k].made < 0)
         return;                                        /* could not: the game's */
+    static int rp_zh;                                  /* Hurricane x2.1: the words' language */
+    if (k == 1 && s_rp[1].made > 0 && rp_zh != ngb_zh_on()) {
+        ngb_recomp_pictures_off();                     /* the game's back, then ours again */
+        s_rp[1].made = 0;
+    }
     if (!s_rp[k].made) {
-        int ok = k == 0 ? rp_make_header(MEM32(entry), MEM32(entry + 4))
-                        : rp_make_words(MEM32(entry), MEM32(entry + 4));
+        uint32_t src = s_rp[k].t.hdr && MEM32(entry) == s_rp[k].t.hdr ? s_rp[k].orig : MEM32(entry);
+        if (k == 1)
+            rp_zh = ngb_zh_on();
+        int ok = k == 0 ? rp_make_header(src, MEM32(entry + 4))
+                        : rp_make_words(src, MEM32(entry + 4));
         s_rp[k].made = ok ? 1 : -1;
         if (!ok) {
             fprintf(stderr, "[RECOMP] the Options %s picture is not one read here: the game's\n",
@@ -2085,15 +2011,17 @@ static void sprite(uint32_t id, int x, int y, int z, uint8_t anchor, float sx, f
  * glow, the letter in its cut), 32 x 32 each at 4x, side by side */
 static GuestTex s_tq;
 static int s_tq_made;                 /* 0 not yet, 1 made, -1 could not */
+static unsigned s_tq_gen;             /* (made again when Button Resolution changes) */
 
 static int tq_ready(void)
 {
-    if (s_tq_made)
+    if (s_tq_made && (s_tq_made < 0 || s_tq_gen == pic_gen()))
         return s_tq_made > 0;
+    s_tq_gen = pic_gen();
     const NgbPic *q = ngb_gp_tab_key(0), *e = ngb_gp_tab_key(1);
     s_tq_made = -1;
     if (!q || !e || q->w != 32 * KS || q->h != 32 * KS || e->w != q->w || e->h != q->h ||
-        !make_texture(&s_tq, 64 * KS, 32 * KS, 0x2A))
+        (!s_tq.hdr && !make_texture(&s_tq, 64 * KS, 32 * KS, 0x2A)))
         return 0;
     uint32_t *px = calloc(64 * KS * 32 * KS, sizeof *px);
     if (!px)
@@ -2130,7 +2058,8 @@ static void kc_tab_keys(void)
         if (n++ % 120 == 0)
             fprintf(stderr, "[TAB] tick: kbm %d first %.1f..%.1f\n", xbox_InputKeyboardActive(), s_tab_first[0], s_tab_first[2]);
     }
-    int set = ngb_pad_set();      /* -1 the keys, 1 PlayStation, 2 Nintendo: their pictures; 0 the game's own */
+    int set = ngb_pad_set();      /* -1 the keys, 1 PlayStation, 2 Nintendo: their pictures; 0 the game's own plates
+                                   * (with Button Resolution High too: the Xbox's L and R are its plates) */
     if (!set || s_tab_first[2] <= s_tab_first[0] || !tk_ready())
         return;
     int plates = ngb_gp_ready();
@@ -2209,7 +2138,8 @@ static struct {
     uint32_t orig;                /* the game's texture header in the table */
     int made;                     /* 0 not yet, 1 made, -1 could not */
     unsigned gen;                 /* (Nintendo's: the layout it was made for) */
-} s_ps[2][3];                     /* [0 PlayStation, 1 Nintendo]: 0 the cells' texture, 1 Black's, 2 White's */
+} s_ps[3][3];                     /* [0 PlayStation, 1 Nintendo, 2 the Xbox's with Button Resolution High]: 0 the
+                                   * cells' texture, 1 Black's, 2 White's */
 
 static int ps_make(int set, int slot, uint32_t entry, uint32_t hdr)
 {
@@ -2260,22 +2190,30 @@ static void ps_white_size(uint32_t def, int big)
     }
 }
 
+/* The set ps_check puts in: 0 PlayStation, 1 Nintendo, 2 the Xbox's drawn (Button Resolution High); -1 the game's
+ * own (or the keys') */
+static int ps_set(void)
+{
+    int set = ngb_pad_set();
+    return set == 1 ? 0 : set == 2 ? 1 : set == 0 && ngb_bind_prompt_high() ? 2 : -1;
+}
+
 /* Each button icon the game queues, before the keyboard's (kc_check): the PlayStation or Nintendo pictures
- * while such a pad is in use, else the game's own back. */
+ * while such a pad is in use, the Xbox's drawn with Button Resolution High, else the game's own back. */
 static void ps_check(uint32_t id)
 {
     if (id < 5 || id > 0xC)
         return;
-    int slot = id <= 10 ? 0 : (int)id - 10, set = ngb_pad_set() - 1;
+    int slot = id <= 10 ? 0 : (int)id - 10, set = ps_set();
     uint32_t def = sprite_def(id);
     if (!def)
         return;
     uint32_t entry = 0x8DBB28 + MEM32(def + 0x10) * 8, now = MEM32(entry);
     int ours = -1;                /* the set whose texture is there now */
-    for (int k = 0; k < 2; k++)
+    for (int k = 0; k < 3; k++)
         if (s_ps[k][slot].made > 0 && now == s_ps[k][slot].t.hdr)
             ours = k;
-    if (set < 0 || set > 1 || s_ps[set][slot].made < 0) {
+    if (set < 0 || s_ps[set][slot].made < 0) {
         if (ours >= 0)
             MEM32(entry) = s_ps[ours][slot].orig;
         if (slot == 2)
@@ -2283,7 +2221,7 @@ static void ps_check(uint32_t id)
         return;
     }
     if (slot == 2)
-        ps_white_size(def, 1);
+        ps_white_size(def, set < 2);   /* (the Xbox's White stays the smaller button) */
     if (ours < 0)                 /* (the keys' texture there: the game's is the one it replaced) */
         s_ps[set][slot].orig = slot == 0 && s_kc_made > 0 && (now == s_kc[0].hdr || now == s_kc[1].hdr) ? s_kc_orig
                                                                                                          : now;
@@ -2307,10 +2245,10 @@ static void ps_check(uint32_t id)
  * prompts each button is that one's picture instead, the game's arrow over it. They are play's buttons,
  * so the keyboard's are play's keys, not the menu's. */
 static struct {
-    GuestTex t[3];                /* 0 PlayStation, 1 the keys, 2 Nintendo */
+    GuestTex t[4];                /* 0 PlayStation, 1 the keys, 2 Nintendo, 3 the Xbox's (Button Resolution High) */
     uint32_t orig;                /* the game's texture header in the table */
-    int made[3];                  /* 0 not yet, 1 made, -1 could not */
-    unsigned gen[3];              /* the bindings the keys' (and Nintendo's layout) one was made from */
+    int made[4];                  /* 0 not yet, 1 made, -1 could not */
+    unsigned gen[4];              /* the bindings the keys' (and Nintendo's layout) one was made from */
 } s_hold;
 
 /* Whether the cell's pixel (x, y) is the arrow: its shaft, then its head narrowing to the tip. */
@@ -2346,7 +2284,7 @@ static int hold_make(int kind, uint32_t entry, uint32_t hdr)
             if (in)
                 key_icon(px, w * KS, h * KS, x0, y0, x1, y1, in);
         } else {
-            picture_icon(px, w * KS, h * KS, x0, y0, x1, y1, ngb_pad_picture(kind ? 2 : 1, play_b[i]), at);
+            picture_icon(px, w * KS, h * KS, x0, y0, x1, y1, ngb_pad_picture(kind == 0 ? 1 : kind, play_b[i]), at);
         }
     }
     /* The game's arrow over them, two rows higher (the top two are clear): a PlayStation button is
@@ -2380,8 +2318,9 @@ static void hold_check(uint32_t id)
     if (!def || !y || MEM32(def + 0x10) != MEM32(y + 0x10))   /* (the cells of one texture only) */
         return;
     uint32_t entry = 0x8DBB28 + MEM32(def + 0x10) * 8, now = MEM32(entry);
-    int ours = now && (now == s_hold.t[0].hdr || now == s_hold.t[1].hdr || now == s_hold.t[2].hdr);
-    int set = ngb_pad_set(), kind = set < 0 ? 1 : set == 1 ? 0 : set == 2 ? 2 : -1;
+    int ours = now && (now == s_hold.t[0].hdr || now == s_hold.t[1].hdr || now == s_hold.t[2].hdr ||
+                       now == s_hold.t[3].hdr);
+    int set = ngb_pad_set(), kind = set < 0 ? 1 : set == 1 ? 0 : set == 2 ? 2 : ngb_bind_prompt_high() ? 3 : -1;
     if (kind < 0 || s_hold.made[kind] < 0) {
         if (ours)
             MEM32(entry) = s_hold.orig;               /* the controller's icons back */
@@ -2410,11 +2349,11 @@ uint32_t ngb_game_tex_header(uint32_t hdr)
         return 0;
     if (s_kc_made > 0 && (hdr == s_kc[0].hdr || hdr == s_kc[1].hdr))
         return s_kc_orig;
-    for (int k = 0; k < 2; k++)
+    for (int k = 0; k < 3; k++)
         for (int slot = 0; slot < 3; slot++)
             if (s_ps[k][slot].made > 0 && hdr == s_ps[k][slot].t.hdr)
                 return s_ps[k][slot].orig;
-    for (int k = 0; k < 3; k++)
+    for (int k = 0; k < 4; k++)
         if (s_hold.made[k] > 0 && hdr == s_hold.t[k].hdr)
             return s_hold.orig;
     return hdr;
@@ -2445,9 +2384,39 @@ uint32_t ngb_sprite_def(uint32_t id)
     return sprite_def(id);
 }
 
+/* Hurricane x2.1: the plate and glow again when the game's text language changes (Settings / 设置). */
+static int s_plate_zh;
+
+static void plates_refresh(void)
+{
+    int zh = ngb_zh_on();
+    if (zh == s_plate_zh)
+        return;
+    uint32_t def = sprite_def(EXIT_PLATE);
+    uint32_t idx = def ? MEM32(def + 0x10) : PT_TEX;
+    if (idx >= PT_TEX)
+        return;
+    uint32_t hdr = MEM32(0x8DBB28 + idx * 8), pal = MEM32(0x8DBB2C + idx * 8);
+    int w, h;
+    uint32_t *plate = hdr ? read_texture(hdr, pal, &w, &h) : NULL;
+    if (!plate || w != s_tex[0].w || h != s_tex[0].h) {
+        free(plate);
+        return;
+    }
+    s_plate_zh = zh;
+    make_plate(plate, w, h);
+    upload(&s_tex[0], plate);
+    memset(plate, 0, sizeof *plate * w * h);
+    make_glow(plate, w, h);
+    upload(&s_tex[1], plate);
+    free(plate);
+}
+
 /* Once the pause menu's sprites are loaded: our plate, glow and page. */
 static int pt_ready(void)
 {
+    if (s_ready > 0)
+        plates_refresh();
     if (s_ready >= 0 || !s_enabled)
         return s_ready > 0;
     uint32_t def = sprite_def(EXIT_PLATE);
@@ -2479,6 +2448,7 @@ static int pt_ready(void)
         free(plate);
         return 0;
     }
+    s_plate_zh = ngb_zh_on();
     make_plate(plate, w, h);
     upload(&s_tex[0], plate);
     memset(plate, 0, sizeof *plate * w * h);
@@ -2587,8 +2557,6 @@ static void sprite(uint32_t id, int x, int y, int z, uint8_t anchor, float sx, f
 
 int ngb_pause_tab_key(int *focus);   /* src/ingame_menu.c */
 void ngb_pause_tab_hold(void);
-void ngb_pause_resume(void);
-void ngb_touch_editor_open(void);
 void ngb_menu_mark(void);            /* src/menu_mouse.c */
 #include "menu_mouse.h"
 
@@ -2677,7 +2645,17 @@ static int ctl_keys(int key, int *row, int strip)
             play_sound(1);
             break;
         }
-        if (!CTL_IS_BIND(*row))                        /* (the On/Off rows, Default Controls: no columns) */
+        if (*row == CTL_RES) {
+            ngb_bind_step_prompt_high();
+            play_sound(1);
+            break;
+        }
+        if (CTL_TOGGLE(*row)) {                        /* (an On/Off row: either way flips it, as on the other pages) */
+            ctl_toggle_flip(*row);
+            play_sound(1);
+            break;
+        }
+        if (!CTL_IS_BIND(*row))                        /* (Default Controls: no columns) */
             break;
         int c = s_ctl_col + (key == K_LEFT ? -1 : 1);
         if (c >= 0 && c <= 2 && !(c == 2 && CTL_IS_BIND(*row) && ngb_bind_pad_fixed(*row - CTL_BIND0))) {
@@ -2696,13 +2674,13 @@ static int ctl_keys(int key, int *row, int strip)
         } else if (*row == CTL_PROMPTS) {
             ngb_bind_step_prompts(1);
             play_sound(6);
+        } else if (*row == CTL_RES) {
+            ngb_bind_step_prompt_high();
+            play_sound(6);
+
         } else if (*row == CTL_DEF) {
             ngb_bind_defaults();
             ngb_bind_set(0, 0, ngb_bind_get(0, 0));   /* saved */
-            play_sound(6);
-        } else if (*row == CTL_TOUCH) {
-            ngb_pause_resume();
-            ngb_touch_editor_open();
             play_sound(6);
         } else if (CTL_IS_BIND(*row) && !(s_ctl_col == 2 && ngb_bind_pad_fixed(*row - CTL_BIND0))) {
             ngb_bind_capture_begin(*row - CTL_BIND0, s_ctl_col);
@@ -2735,7 +2713,7 @@ static void ctl_mouse(int r, int *row)
 static void pt_draw(void)
 {
     if (!cat_shown(s_cat == CAT_UNL ? CAT_CHEAT : s_cat)) {   /* (on Cheats, now locked: the next one) */
-        s_cat = CAT_CTL + 1; /* Controls is hidden; continue at Menu Options. */
+        s_cat = CAT_CHEAT + 1;
         s_row = -1;
     }
     int was = s_focus, vals[S_COUNT], n = cat_count(s_cat);
@@ -2831,7 +2809,8 @@ static void pt_draw(void)
     if (s_cat == CAT_CTL)                             /* and the bindings, and waiting for one, and the pad's set */
         shown ^= (int)(pic_gen() & 0x7FF) << 1 ^ ngb_bind_capturing() ^ ngb_pad_set_pad() << 25;
     if (s_drawn.page != 0 || s_focus != s_drawn.focused || shown != s_drawn.row ||
-        memcmp(vals, s_drawn.vals, sizeof vals)) {
+        memcmp(vals, s_drawn.vals, sizeof vals) || s_drawn.zh != ngb_zh_on()) {
+        s_drawn.zh = ngb_zh_on();
         draw_page(s_focus, s_cat, s_row);
         if (s_cat == CAT_CTL && getenv("NGB_CTL_LOG"))   /* NGB_CTL_LOG=1: the Controls list as drawn */
             fprintf(stderr, "[CTL] row %d col %d top %d\n", s_row, s_ctl_col, s_ctl_top);
@@ -3533,7 +3512,8 @@ static void pt_exit_draw(void)
     if (s_focus != was && !(key == K_OK && s_exit_row == 0))
         play_sound(s_focus ? 6 : 3);
     int shown = s_exit_row * 4 + s_exit_armed + 1;
-    if (s_drawn.page != 1 || s_focus != s_drawn.focused || shown != s_drawn.row) {
+    if (s_drawn.page != 1 || s_focus != s_drawn.focused || shown != s_drawn.row || s_drawn.zh != ngb_zh_on()) {
+        s_drawn.zh = ngb_zh_on();
         draw_exit_page(s_focus, s_exit_row, 0);
         s_drawn.page = 1;
         s_drawn.focused = s_focus;
@@ -6799,15 +6779,4 @@ int ngb_game_text_picture(const char *s, float cap, uint32_t *out, int maxw, int
     *ow = w;
     *oh = h;
     return 1;
-}
-
-void ngb_menu_row_activate(int row) {
-    if (row >= NGB_MENU_TOUCH_BASE && row < NGB_MENU_TOUCH_BASE + NGB_MENU_TOUCH_ROWS) {
-        int item = row - NGB_MENU_TOUCH_BASE;
-        if ((item >= 1 && item <= 4) || (item >= 6 && item <= 16))
-            ngb_touch_menu_change(item, 1);
-        else
-            ngb_touch_menu_activate(item);
-    } else if (row >= NGB_MENU_BIND_BASE && row < NGB_MENU_BIND_BASE + A_COUNT)
-        ngb_bind_capture_begin(row-NGB_MENU_BIND_BASE,s_menu_bind_slot);
 }

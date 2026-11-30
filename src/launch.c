@@ -12,11 +12,12 @@
  * the app's process started again into the image's library (src/android_main.c, NgbActivity.relaunch). Each
  * image is its own recompiled program, next to this one: NinjaGaidenBlack for default.xbe, NinjaTrilogy for
  * NinjaTrilogy.xbe, NinjaTomoe for NinjaTomoe.xbe (the Japanese arcade, launched instead when the game's
- * voices are Japanese); on Android libmain.so, libtrilogy.so and libtomoe.so.
+ * text is Japanese); on Android libmain.so, libtrilogy.so and libtomoe.so.
  */
 #include "ngb_launch.h"
 #include "port.h"
 #include "nv2a_window.h"
+#include "hurricane_version.h"   /* NGB_DATA_NAME, NGB_EXE_NAME */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -47,16 +48,16 @@ void ngb_default_save_dir(char *out, size_t n)
     }
 #if defined(_WIN32)
     const char *base = getenv("LOCALAPPDATA");
-    snprintf(out, n, "%s/NinjaGaidenBlack", base && *base ? base : ".");
+    snprintf(out, n, "%s/" NGB_DATA_NAME, base && *base ? base : ".");
 #else
     const char *xdg = getenv("XDG_DATA_HOME"), *home = getenv("HOME");
     if (xdg && *xdg)
-        snprintf(out, n, "%s/NinjaGaidenBlack", xdg);
+        snprintf(out, n, "%s/" NGB_DATA_NAME, xdg);
     else
 #ifdef __APPLE__
         ngb_macos_dir(out, n, "saves", 1);
 #else
-        snprintf(out, n, "%s/.local/share/NinjaGaidenBlack", home && *home ? home : ".");
+        snprintf(out, n, "%s/.local/share/" NGB_DATA_NAME, home && *home ? home : ".");
 #endif
 #endif
 }
@@ -186,13 +187,13 @@ static void quiet_signals(void)
 }
 #endif
 
-/* The program prog (NinjaGaidenBlack, NinjaTrilogy, NinjaTomoe) beside this one into out: on Android its library's
+/* The program prog (NGB_EXE_NAME, NinjaTrilogy, NinjaTomoe) beside this one into out: on Android its library's
  * short name; 0 if it is not there. */
 static int program_path(const char *prog, char *out, size_t n)
 {
 #ifdef __ANDROID__
     {   /* the library, in the app beside this one */
-        const char *lib = !strcmp(prog, "NinjaGaidenBlack") ? "main" : !strcmp(prog, "NinjaTrilogy") ? "trilogy" : "tomoe";
+        const char *lib = !strcmp(prog, NGB_EXE_NAME) ? "main" : !strcmp(prog, "NinjaTrilogy") ? "trilogy" : "tomoe";
         Dl_info info;
         char path[4200];
         if (!dladdr((void *)program_path, &info) || !info.dli_fname)
@@ -248,9 +249,9 @@ static int program_for(const char *path, char *out, size_t n, int *arcade)
     *arcade = 1;
     if (!strcasecmp(name, "default.xbe")) {
         *arcade = 0;
-        return program_path("NinjaGaidenBlack", out, n);
+        return program_path(NGB_EXE_NAME, out, n);   /* Hurricane: ours, not ngbrecomp's NinjaGaidenBlack */
     }
-    if (!strcasecmp(name, "NinjaTomoe.xbe") &&   /* the Japanese build: the game's voices set to Japanese */
+    if (!strcasecmp(name, "NinjaTomoe.xbe") &&   /* the Japanese build: the game's text set to Japanese */
         program_path("NinjaTomoe", out, n))
         return 1;
     if (!strcasecmp(name, "NinjaTrilogy.xbe") || !strcasecmp(name, "NinjaTomoe.xbe"))   /* (else the English one) */

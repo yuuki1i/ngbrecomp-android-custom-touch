@@ -27,7 +27,8 @@
 #define TW 512
 #define TH 256
 #define M 512                  /* the master's size: drawn there, reduced to the size asked for */
-#define APP_ID "ninja-gaiden-black"
+#include "hurricane_version.h"
+#define APP_ID NGB_EXE_NAME      /* Hurricane: its own (the AppImage's desktop entry), not upstream's */
 #define ICON_VERSION 3         /* raised whenever the icon is drawn differently: the desktop's files written again */
 
 int stbi_write_png(const char *filename, int w, int h, int comp, const void *data, int stride_in_bytes);
@@ -391,6 +392,10 @@ static const uint8_t *icon256(void)
  * files -- the program's own stays. */
 void ngb_app_icon_window(void *sdl_window)
 {
+    /* Hurricane: the program's own icon stays (user 2026-11-30: ours, as the program file's and the package's) */
+    (void)sdl_window;
+    if (!getenv("NGB_GAME_ICON"))
+        return;
 #ifndef __ANDROID__
     const uint8_t *px = sdl_window ? icon256() : NULL;
     if (!px)
@@ -436,7 +441,7 @@ void ngb_app_icon_setup(const char *game_dir)
         }
     }
 #if defined(__linux__) && !defined(__ANDROID__)
-    if (getenv("NGB_NO_ICON") || getenv("NGB_TEST_HIDDEN"))
+    if (getenv("NGB_NO_ICON") || getenv("NGB_TEST_HIDDEN") || !getenv("NGB_GAME_ICON"))   /* (Hurricane: ours, the AppImage's) */
         return;
     const char *xdg = getenv("XDG_DATA_HOME"), *home = getenv("HOME");
     char base[4200], path[4400];
