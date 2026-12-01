@@ -1,6 +1,6 @@
 /*
  * ui_zh.c -- the face the Chinese pages are drawn with: Noto Sans CJK SC (Black), cut to the characters
- * this program's own words use (assets/fonts/NgbUiZh.ttf, embedded by CMake as ngb_ui_font).
+ * this program's own words use (assets/fonts/NgbUiZh.ttf, embedded by CMake as ngb_font_cjk).
  *
  * The game's Latin face sets a capital at px tall; a hanzi at the same number would come out small, so the
  * em is scaled by EM_K as src/hurricane_zh.c does for the game's own Chinese.
@@ -14,7 +14,7 @@
 
 #include "ui_zh.h"
 
-extern const unsigned char ngb_ui_font[];
+extern const unsigned char ngb_font_cjk[];
 
 #define EM_K 0.86f
 
@@ -24,7 +24,7 @@ static int s_ok = -1;
 static int ready(void)
 {
     if (s_ok < 0)
-        s_ok = stbtt_InitFont(&s_f, ngb_ui_font, stbtt_GetFontOffsetForIndex(ngb_ui_font, 0)) ? 1 : 0;
+        s_ok = stbtt_InitFont(&s_f, ngb_font_cjk, stbtt_GetFontOffsetForIndex(ngb_font_cjk, 0)) ? 1 : 0;
     return s_ok;
 }
 

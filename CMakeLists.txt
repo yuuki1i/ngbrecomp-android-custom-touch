@@ -87,8 +87,7 @@ set(NGB_FONTS
     "EBGaramond-ExtraBoldItalic.ttf\;ngb_font_tab"
     "LiberationSerif-Regular.ttf\;ngb_font_body"
     "LiberationSerif-Bold.ttf\;ngb_font_label"
-    "NGBHanzi-Bold.ttf\;ngb_font_cjk"
-    "NgbUiZh.ttf\;ngb_ui_font")           # the pages' Chinese: Noto Sans CJK SC Black, cut (tools/ui_zh_subset.py)
+    "NGBHanzi-Bold.ttf\;ngb_font_cjk")
 set(NGB_FONT_SOURCES)
 foreach(entry ${NGB_FONTS})
     list(GET entry 0 file)
