@@ -575,9 +575,8 @@ static int read_float(uint32_t va, float *f)
 static int game_widescreen_mode(void)
 {
     static int on = -1;
-    if (on < 0)   /* the game's own widescreen, as upstream 1.0.6: its 2D drawn at its own shape,
-                   * not stretched by the renderer (the stretch blurred the menus) */
-        on = (getenv("NGB_GAME_WIDESCREEN") && getenv("NGB_GAME_WIDESCREEN")[0] == '0') ? 0 : 1;
+    if (on < 0)
+        on = getenv("NGB_GAME_WIDESCREEN") != NULL;
     return on;
 }
 

@@ -3558,6 +3558,10 @@ static int read_sprite_tex(uint32_t id, int w, int h, int u, int v, Im *out)
                 px ? th : 0, MEMF(def) * w, MEMF(def + 4) * h);
     if (!px)
         return 0;
+    if (tw == w && th > h && th % h == 0) {   /* Hurricane: x2.1's font page, 256 x 2048 -- the game's own 256 x 256
+                                                * at the top, its Chinese below (localization docs/12): the top */
+        th = h;
+    }
     if (tw != w || th != h) {
         free(px);
         s_bad++;
