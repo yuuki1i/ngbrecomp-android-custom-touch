@@ -199,3 +199,6 @@ key=$deps/debug.keystore
 "$tools/apksigner" sign --ks "$key" --ks-pass pass:android --ks-key-alias ngb \
     --out "$out/NinjaGaidenBlack-android-arm64.apk" "$apk/aligned.apk"
 ls -l "$out/NinjaGaidenBlack-android-arm64.apk"
+
+# keep the APK where the diagnostics upload finds it
+cp "$out/NinjaGaidenBlack-android-arm64.apk" "$(dirname "$out")/android-deps/apk.log" 2>/dev/null || true
