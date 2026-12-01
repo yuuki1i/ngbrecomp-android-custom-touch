@@ -2556,6 +2556,8 @@ int ngb_touch_shown(void)
 bool nv2a_overlay_picture(uint32_t win_w, uint32_t win_h, uint32_t *px, size_t max, uint32_t *ow, uint32_t *oh,
                           unsigned *serial)
 {
+    /* The pad drawn not at all, its code in place: to see whether it is the picture or the hurricane build */
+    if (getenv("NGB_PAD_DRAW") == NULL) { __atomic_store_n(&s_art_shown, 0, __ATOMIC_RELEASE); return false; }
     if (xbox_InputControllerPresent() || !win_w || !win_h) {
         pthread_mutex_lock(&s_lock);
         s_touch_ms = 0;   /* (shown for the time again once the controller goes, not found idle at once) */
