@@ -54,7 +54,7 @@ endif()
 # Optimisation: the level every target compiles at (the targets' own setting: CMake's Release -O3 comes
 # before it), and profile-guided optimisation -- NGB_PGO=generate builds a binary that records where its
 # time goes (LLVM_PROFILE_FILE), NGB_PGO=<file.profdata> one built with that profile (docs/TECHNICAL.md).
-set(NGB_OPT_LEVEL "-O2" CACHE STRING "optimisation level for every target (-O2, -O3)")
+set(NGB_OPT_LEVEL "-O3" CACHE STRING "optimisation level for every target (-O2, -O3)")
 set(NGB_PGO "" CACHE STRING "profile-guided optimisation: empty, generate, or a .profdata file")
 if(NGB_PGO STREQUAL "generate")
     add_compile_options(-fprofile-instr-generate)

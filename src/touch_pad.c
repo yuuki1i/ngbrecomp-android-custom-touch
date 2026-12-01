@@ -1611,7 +1611,7 @@ static void draw_idle(void)
         Place at = place_at(c, d_aspect, s_art == ART_STANDIN, d_layout);
         if (d_layout_custom[i]) { at.x=c->edge==2?d_aspect/2+d_anim_x[i]:c->edge?d_aspect-d_anim_x[i]:d_anim_x[i]; at.y=d_anim_y[i]; at.r=d_anim_r[i]; }
         float cx = at.x * u, cy = at.y * u, r = at.r * u;
-        if (plain_shape(d_layout_shape[i]) && (c->kind == BUTTON || c->kind == COMBO)) {
+        if (c->kind == BUTTON || c->kind == COMBO) {   /* (one plate for every key: art behind some of them read as keys that did not match) */
             float a1 = (d_edit_mode && i == d_selected ? 0.98f : d_layout_alpha[i]) * dim;
             const Sprite *sk = d_layout_skin[i] ? user_skin(i) : NULL;
             if (sk) {                                  /* (the picture the player picked wins over the plate) */
@@ -1801,7 +1801,7 @@ static void draw_all(void)
         if (d_layout_custom[i]) { at.x=c->edge==2?d_aspect/2+d_anim_x[i]:c->edge?d_aspect-d_anim_x[i]:d_anim_x[i]; at.y=d_anim_y[i]; at.r=d_anim_r[i]; }
         float cx = at.x * u, cy = at.y * u, r = at.r * u;
         bool on = d_down[i];
-        if (on && plain_shape(d_layout_shape[i]) && (c->kind == BUTTON || c->kind == COMBO) &&
+        if (on && (c->kind == BUTTON || c->kind == COMBO) &&
             !(d_layout_skin[i] && user_skin(i))) {
             draw_plain(i, cx, cy, r, d_layout_alpha[i], true);   /* (held: only the ring lights up, the plate is not filled in -- user 2026-11-28, twice) */
         } else if (c->kind == STICK) {
