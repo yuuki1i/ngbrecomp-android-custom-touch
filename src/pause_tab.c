@@ -41,7 +41,6 @@
 #include <string.h>
 
 #include "xbox_memory_layout.h"   /* xbox_HeapAlloc, xbox_ContiguousAlloc */
-#include "hurricane_zh.h"          /* Hurricane x2.1: the text in Chinese */
 #include "launcher.h"                 /* ngb_vsync_name, ngb_vsync_step */
 
 #define STBTT_STATIC
@@ -80,18 +79,12 @@ void ngb_pc_set_setting(int which, int value);
 enum { S_RENDER, S_TEXTURE, S_SHADOW, S_DISPLAY, S_VSYNC, S_FPS, S_WINDOW, S_ASPECT,
        S_SKIP, S_LAUNCHER, S_MSAA, S_HEALTH, S_NINPO, S_ESSENCE, S_ALLDIFF, S_SCARABS, S_ALLCOST, S_EXTRACOST,
        S_GLOW, S_QUICKFREEZE, S_QUICKSCALE, S_INFITEMS, S_INFAMMO, S_POSAUDIO, S_HUD, S_AUDIOOUT,
-       S_MISSIONS, S_ARCADE, S_MOVIES, S_LOADDETAIL, S_RTHREAD,
-       S_UNUSED31,                /* upstream's Intercept (#109), left out: x2.1 has its own; kept so the numbers stay ngb_pc_setting's */
-       S_ALLWEAP,
+       S_MISSIONS, S_ARCADE, S_MOVIES, S_LOADDETAIL, S_RTHREAD, S_INTERCEPT, S_ALLWEAP,
        S_ESSCHARGE, S_CUTSKIP, S_UNUSED35 /* (the GPU driver was) */, S_RESPONSIVE, S_ALLARM, S_ALLSCROLL,
        S_ONEHIT, S_UNLOCKS,                 /* not a setting: Cheats' row opening the Unlocks page */
-       S_HUDSTYLE, S_HUDASPECT, S_TALISMAN, S_CROSSHAIR, S_INTERP,   /* (43, 44 unused here: x2.1 has its own talisman
-                                                                       switch and bow crosshair, user 2026-11-16) */
+       S_HUDSTYLE, S_HUDASPECT, S_TALISMAN, S_CROSSHAIR, S_INTERP,
        S_UNUSED46 /* (taken, with no row: cheats_unlocked, src/ingame_menu.c) */, S_SHURIKEN,
        S_COUNT };
-_Static_assert(S_RTHREAD == 30 && S_ALLWEAP == 32 && S_ESSCHARGE == 33 && S_CUTSKIP == 34 && S_RESPONSIVE == 36 &&
-               S_HUDSTYLE == 41 && S_HUDASPECT == 42 && S_TALISMAN == 43 && S_CROSSHAIR == 44 && S_INTERP == 45 &&
-               S_SHURIKEN == 47, "the S_ numbers are ngb_pc_setting's (src/ingame_menu.c)");
 
 static const char *const s_label[S_COUNT] = {
     "Render Resolution", "Anisotropic Filtering", "Shadow Resolution",
@@ -101,7 +94,7 @@ static const char *const s_label[S_COUNT] = {
     "Golden Scarabs", "All Costumes", "Extra Costume", "Bloom", "Quick Menu Pause",
     "Quick Menu", "Infinite Items", "Infinite Projectiles", "Positional Audio", "HUD",
     "Audio Output", "Missions", "Arcade Ninja Gaiden", "Movie Theater", "Lower Detail Under Load",
-    "Multithreaded Renderer", "", "All Weapons", "Essence-Only Charging", "Skip Any Cutscene", "",
+    "Multithreaded Renderer", "Intercept", "All Weapons", "Essence-Only Charging", "Skip Any Cutscene", "",
     "Responsive Menus", "All Armlets", "All Scrolls",
     "One Hit Kill", "Unlocks", "HUD Style", "HUD Aspect", "Talisman of Rebirth",
     "Bow Crosshair", "Frame Interpolation", "", "Shuriken Icon",
@@ -138,7 +131,7 @@ static const char *const s_help[S_COUNT] = {
     "MOVIE THEATER in the main menu without earning it.",
     "Eases off detail when busy, as on the Xbox; Ryu's shadow may flicker.",
     "Drawing on a thread of its own, for slower CPUs. Needs restart.",
-    "",
+    "Tap guard as a hit lands to turn it aside (the Hurricane Pack's move Black left out).",
     "Every weapon, at Level 1 or at its highest level, with its ammunition. Turned off, they are taken back.",
     "Holding attack no longer charges an Ultimate Technique: only absorbing essence does.",
     "Start skips any movie or in-game cutscene, watched before or not. Off: as on the Xbox.",
@@ -165,17 +158,12 @@ static const char *const s_help[S_COUNT] = {
 #define CAT_UNL CATS              /* Unlocks: a page of Cheats' (its row S_UNLOCKS), not on the strip */
 /* Gameplay: optional changes to how the game plays (off unless chosen; docs/quick-menu.md) */
 static const char *const s_cat_name[CATS] = { "Graphics", "Display", "Sound", "Gameplay", "Cheats", "Controls" };
-/* Hurricane x2.1: the strip's word in Chinese when the game's text is */
-static const char *cat_name(int c)
-{
-    const char *z = ngb_zh_ctx("cat", s_cat_name[c]);
-    return z ? z : s_cat_name[c];
-}
 static const signed char s_cat_rows[CATS + 1][CAT_ROWS] = {
     { S_RENDER, S_TEXTURE, S_MSAA, S_SHADOW, S_GLOW, S_LOADDETAIL, S_RTHREAD, S_INTERP, -1 },   /* -1 ends a page shorter than CAT_ROWS */
     { S_ASPECT, S_WINDOW, S_DISPLAY, S_VSYNC, S_FPS, S_HUD, S_HUDSTYLE, S_HUDASPECT, S_SKIP },   /* (a full page) */
     { S_POSAUDIO, S_AUDIOOUT, -1 },
-    { S_QUICKSCALE, S_QUICKFREEZE, S_ESSCHARGE, S_CUTSKIP, S_RESPONSIVE, S_SHURIKEN, -1 },
+    /* (no Talisman of Rebirth: equipped from the item page, src/talisman.c) */
+    { S_QUICKSCALE, S_QUICKFREEZE, S_INTERCEPT, S_ESSCHARGE, S_CUTSKIP, S_RESPONSIVE, S_CROSSHAIR, S_SHURIKEN, -1 },
     { S_HEALTH, S_NINPO, S_ESSENCE, S_SCARABS, S_INFITEMS, S_INFAMMO, S_ONEHIT, S_UNLOCKS, -1 },
     { -1 },
     { S_ALLDIFF, S_ALLCOST, S_MISSIONS, S_ARCADE, S_MOVIES, S_ALLWEAP, S_ALLARM, S_ALLSCROLL, -1 },
@@ -183,19 +171,17 @@ static const signed char s_cat_rows[CATS + 1][CAT_ROWS] = {
 
 #include "bindings.h"
 #include "input/xinput_xbox.h"   /* (XBOX_BUTTON_*: the buttons the prompts picture) */
-/* The list's rows: first the settings (#274: below the actions they went unseen), the camera's together, then the
- * actions, from CTL_BIND0 (action = row - CTL_BIND0), then Default Controls. Hurricane: no Invert Camera X / Y, Invert
- * First-Person X, Start in Third Person -- x2.1 has its own camera option (控制器设置 > 视角设定, localization docs/18)
- * and starts every load in the third-person camera, which these would invert or change again (user 2026-10-17,
- * 2026-10-22). Those four sit before row 0 (CTL_INVX -4), so the toggle tables keep upstream's indexes; shown: D-Pad
- * Camera While Charging (#150, user 2026-11-30), Camera Sensitivity (#67), Start+Back Reset (#195, kept by the user
- * 2026-11-09), Button Prompts (#113), Button Resolution. The order settings-first: user 2026-11-25. */
-#define CTL_INVX (-4)             /* (the four camera rows: not shown; row 0 is the fifth toggle, D-Pad Camera) */
-#define CTL_MOUSE 1               /* Camera Sensitivity: a value, Left / Right (#67); 0 is D-Pad Camera While Charging (#150) */
-#define CTL_RESET 2               /* Start+Back Reset (#195): an On/Off row after the camera's */
-#define CTL_PROMPTS 3             /* Button Prompts: Auto, Xbox, PlayStation, Nintendo, PC (#113, #170) */
-#define CTL_RES 4                 /* Button Resolution: Original, High (src/bindings.c) */
-#define CTL_BIND0 5               /* the first action's row */
+/* The list's rows: first the settings (#274: below the actions they went unseen) -- On/Off rows: Invert Camera
+ * X and Y (the third-person camera, #26), Invert First-Person X (#33, #63; its up/down is the game's own 1st
+ * Person Camera Control), Start in Third Person (#23), D-Pad Camera While Charging (#150), then Camera
+ * Sensitivity -- the camera's together --; Start+Back Reset (On/Off too), Button Prompts and Button Resolution; then the actions, from CTL_BIND0 (action = row - CTL_BIND0); then Default
+ * Controls */
+#define CTL_INVX 0
+#define CTL_MOUSE 5               /* Camera Sensitivity: a value, Left / Right (#67); 4 is D-Pad Camera While Charging (#150) */
+#define CTL_RESET 6               /* Start+Back Reset (#195): an On/Off row after the camera's */
+#define CTL_PROMPTS 7             /* Button Prompts: Auto, Xbox, PlayStation, Nintendo, PC (#113, #170) */
+#define CTL_RES 8                 /* Button Resolution: Original, High (src/bindings.c) */
+#define CTL_BIND0 9               /* the first action's row */
 #define CTL_DEF  (CTL_BIND0 + A_COUNT)
 #define CTL_ROWS (CTL_DEF + 1)
 #define CTL_IS_BIND(r) ((r) >= CTL_BIND0 && (r) < CTL_DEF)
@@ -264,6 +250,7 @@ static void value_text(int row, char *out, size_t n)
     case S_QUICKSCALE: if (v) snprintf(out, n, "%d%%", v); else snprintf(out, n, "Off"); break;
     case S_POSAUDIO: snprintf(out, n, "%s", v == 3 ? "Mixed" : v == 2 ? "Clear" : v ? "Console" : "Off"); break;
     case S_AUDIOOUT: snprintf(out, n, "%s", v == 2 ? "5.1" : v ? "Stereo" : "Auto"); break;
+    case S_INTERCEPT: snprintf(out, n, "%s", v == 2 ? "Hurricane" : v ? "Black" : "Off"); break;
     case S_HUDSTYLE: snprintf(out, n, "%s", v ? "Compact" : "Original"); break;
     case S_GLOW: snprintf(out, n, "%s", v == 3 ? "Off" : "On"); break;
     case S_INTERP: snprintf(out, n, "%s", v == 3 ? "2x" : v == 2 ? "Half Rate" : v ? "Full Rate" : "Off"); break;
@@ -329,6 +316,7 @@ static void change(int row, int step)
         ngb_pc_set_setting(row, ngb_glow_step(v, step));
         break;
     case S_AUDIOOUT:
+    case S_INTERCEPT:
     case S_ALLWEAP:                                   /* Off, Level 1, Max Level */
         ngb_pc_set_setting(row, (v + (step > 0 ? 1 : 2)) % 3);
         break;
@@ -386,7 +374,7 @@ static uint32_t *read_texture(uint32_t hdr, uint32_t pal_hdr, int *w, int *h)
     uint32_t fmt = MEM32(hdr + 0xC), data = MEM32(hdr + 4) | 0x80000000u;
     unsigned kind = fmt >> 8 & 0xFF, lw = fmt >> 20 & 0xF, lh = fmt >> 24 & 0xF;
     uint32_t mx, my, *px;
-    if ((kind != 0x0B && kind != 0x06) || lw > 10 || lh > 11)   /* (Hurricane: up to 2048 high, x2.1's font pages) */
+    if ((kind != 0x0B && kind != 0x06) || lw > 10 || lh > 10)
         return NULL;
     if (kind == 0x0B && !pal_hdr)
         return NULL;
@@ -617,11 +605,6 @@ static float game_text(uint8_t *m, int w, int h, const char *s, float px, float 
 static float draw_text(uint8_t *m, int w, int h, const stbtt_fontinfo *f,
                        const char *s, float px, float sx, float x, float base)
 {
-    {   /* Hurricane x2.1: in Chinese while the game's text is */
-        const char *z = ngb_zh(s);
-        if (z || ngb_zh_is_wide(s))
-            return ngb_zh_text(m, w, h, z ? z : s, px, sx, x, base);
-    }
     if (s_game_font)
         return game_text(m, w, h, s, px, sx, x, base);
     float scale = stbtt_ScaleForPixelHeight(f, px), x0 = x;
@@ -652,11 +635,6 @@ static float draw_text(uint8_t *m, int w, int h, const stbtt_fontinfo *f,
 
 static float text_width(const stbtt_fontinfo *f, const char *s, float px, float sx)
 {
-    {
-        const char *z = ngb_zh(s);
-        if (z || ngb_zh_is_wide(s))
-            return ngb_zh_text(NULL, 0, 0, z ? z : s, px, sx, 0, 0);
-    }
     if (s_game_font)
         return game_text(NULL, 0, 0, s, px, sx, 0, 0);
     float scale = stbtt_ScaleForPixelHeight(f, px), x = 0;
@@ -670,42 +648,12 @@ static float text_width(const stbtt_fontinfo *f, const char *s, float px, float 
     return x;
 }
 
-/* Hurricane x2.1: a word drawn as a picture (src/hurricane_zh_data.c) into m (mw x mh, max) at (ox, oy), kx / ky
- * texels of m a texel of it (each texel of m the mean of the picture's under it). Returns its width in m. */
-static float art_blit(uint8_t *m, int mw, int mh, const NgbZhArt *a, float ox, float oy, float kx, float ky)
-{
-    int X0 = (int)floorf(ox), Y0 = (int)floorf(oy), X1 = (int)ceilf(ox + a->w * kx), Y1 = (int)ceilf(oy + a->h * ky);
-    for (int Y = Y0; Y < Y1; Y++)
-        for (int X = X0; X < X1; X++) {
-            if (X < 0 || Y < 0 || X >= mw || Y >= mh)
-                continue;
-            float sum = 0;
-            for (int j = 0; j < 4; j++)
-                for (int i = 0; i < 4; i++) {
-                    int u = (int)floorf((X + (i + 0.5f) / 4 - ox) / kx), v = (int)floorf((Y + (j + 0.5f) / 4 - oy) / ky);
-                    if (u >= 0 && v >= 0 && u < a->w && v < a->h)
-                        sum += a->a[v * a->w + u];
-                }
-            uint8_t b = (uint8_t)lroundf(sum / 16);
-            if (b > m[Y * mw + X])
-                m[Y * mw + X] = b;
-        }
-    return a->w * kx;
-}
-
 /* The tab's word in the plates' style: a tall capital, the rest smaller, a
  * little condensed, fitted into box (w x h) centred on (cx, cy). */
 static void tab_word(uint8_t *m, int mw, int mh, float cx, float cy, float bw, float bh)
 {
     static uint8_t tmp[400 * 160];
     const float cap = 58, rest = 40, sx = 0.82f, base = 110;
-    {   /* Hurricane x2.1: 设置 as x2.1 draws its other tabs' words, on its 128 x 64 plate */
-        const NgbZhArt *a = ngb_zh_art("Settings");
-        if (a) {
-            art_blit(m, mw, mh, a, 0, 0, (float)mw / a->w, (float)mh / a->h);
-            return;
-        }
-    }
     memset(tmp, 0, sizeof tmp);
     {   /* always the typeface: it looks like the other plates' lettering */
         int game = s_game_font;
@@ -892,8 +840,7 @@ static void make_glow(uint32_t *px, int w, int h)
 
 static struct {
     int page, focused, row, vals[S_COUNT];   /* page: 0 Settings, 1 Exit */
-    int zh;                                  /* Hurricane x2.1: drawn in Chinese */
-} s_drawn = { -1, -1, -1, { 0 }, 0 };
+} s_drawn = { -1, -1, -1, { 0 } };
 
 static void page_fill(uint32_t *px, float x, float y, float w, float h,
                       uint32_t rgb, float a0, float a1)
@@ -1039,9 +986,9 @@ static void draw_controls(uint32_t *px, uint8_t *m, int focused, int row)
                 page_fill(px, 10, y + 2, 440, ROW_H - 4, 0x6E64DC, 0.85f, 0.05f);
             page_text_fit(px, m, s_ctl_toggle_name[CTL_TOGGLE_K(r)], CTL_NAME_X + 6, y + 19, 18,
                           sel ? 0xF5EB5A : focused ? 0xE6E6EB : 0xA0A0A8, 0, 260);
-            const char *v = ctl_toggle_get(r) ? "On" : "Off", *vz = ngb_zh(v);   /* (Hurricane: in Chinese) */
-            char sv[32];
-            snprintf(sv, sizeof sv, "%s%s%s", sel ? "< " : "", vz ? vz : v, sel ? " >" : "");   /* (Left / Right flip it too) */
+            const char *v = ctl_toggle_get(r) ? "On" : "Off";
+            char sv[16];
+            snprintf(sv, sizeof sv, "%s%s%s", sel ? "< " : "", v, sel ? " >" : "");   /* (Left / Right flip it too) */
             page_text(px, m, sv, 441, y + 18, 15, sel ? 0xFFFFFF : 0xC8C8D0, 2);   /* (right, as the value rows below) */
             continue;
         }
@@ -1060,9 +1007,8 @@ static void draw_controls(uint32_t *px, uint8_t *m, int focused, int row)
                 page_fill(px, 10, y + 2, 440, ROW_H - 4, 0x6E64DC, 0.85f, 0.05f);
             page_text_fit(px, m, "Button Prompts", CTL_NAME_X + 6, y + 19, 18,
                           sel ? 0xF5EB5A : focused ? 0xE6E6EB : 0xA0A0A8, 0, 260);
-            char v[48];   /* Hurricane: the name's Chinese before the arrows go round it ("< Auto >" is not in the table) */
-            const char *pn = ngb_bind_prompts_name(ngb_bind_prompts()), *pz = ngb_zh(pn);
-            snprintf(v, sizeof v, "%s%s%s", sel ? "< " : "", pz ? pz : pn, sel ? " >" : "");
+            char v[32];
+            snprintf(v, sizeof v, "%s%s%s", sel ? "< " : "", ngb_bind_prompts_name(ngb_bind_prompts()), sel ? " >" : "");
             page_text(px, m, v, 441, y + 18, 15, sel ? 0xFFFFFF : 0xC8C8D0, 2);   /* (right: clear of the bar at 446) */
             continue;
         }
@@ -1071,9 +1017,9 @@ static void draw_controls(uint32_t *px, uint8_t *m, int focused, int row)
                 page_fill(px, 10, y + 2, 440, ROW_H - 4, 0x6E64DC, 0.85f, 0.05f);
             page_text_fit(px, m, "Button Resolution", CTL_NAME_X + 6, y + 19, 18,
                           sel ? 0xF5EB5A : focused ? 0xE6E6EB : 0xA0A0A8, 0, 260);
-            char v[48];
-            const char *rn = ngb_bind_prompt_high() ? "High" : "Original", *rz = ngb_zh(rn);   /* (Hurricane: in Chinese) */
-            snprintf(v, sizeof v, "%s%s%s", sel ? "< " : "", rz ? rz : rn, sel ? " >" : "");
+            char v[32];
+            snprintf(v, sizeof v, "%s%s%s", sel ? "< " : "", ngb_bind_prompt_high() ? "High" : "Original",
+                     sel ? " >" : "");
             page_text(px, m, v, 441, y + 18, 15, sel ? 0xFFFFFF : 0xC8C8D0, 2);
             continue;
         }
@@ -1178,7 +1124,7 @@ static void draw_page(int focused, int cat, int row)
         int shown = 0;
         for (int c = 0; c < CATS; c++)
             if (cat_shown(c)) {
-                words += text_width(&s_font_body, cat_name(c), fs * k, 1.0f) / k;
+                words += text_width(&s_font_body, s_cat_name[c], fs * k, 1.0f) / k;
                 shown++;
             }
         gap = (440 - 2 * STRIP_X0 - words) / (shown - 1);
@@ -1193,11 +1139,11 @@ static void draw_page(int focused, int cat, int row)
             s_cat_x[c][0] = s_cat_x[c][1] = -1;     /* (no place for the mouse either) */
             continue;
         }
-        float w = text_width(&s_font_body, cat_name(c), fs * k, 1.0f) / k;
+        float w = text_width(&s_font_body, s_cat_name[c], fs * k, 1.0f) / k;
         int on = c == (cat == CAT_UNL ? CAT_CHEAT : cat), sel = focused && row < 0 && on;
         if (sel)
             page_fill(px, x - 6, STRIP_Y + 3, w + 12, STRIP_H - 6, 0x6E64DC, 0.75f, 0.75f);
-        page_text(px, m, cat_name(c), x, STRIP_Y + 19, fs,
+        page_text(px, m, s_cat_name[c], x, STRIP_Y + 19, fs,
                   sel ? 0xFFFFFF : on ? 0xC8C4FF : 0x8C8C96, 0);
         s_cat_x[c][0] = x - 6;
         s_cat_x[c][1] = x + w + 6;
@@ -1231,22 +1177,15 @@ static void draw_page(int focused, int cat, int row)
         }
     }
     if (focused && row >= 0 && row < n)
-        {   /* a help of two lines: split at its \n (Hurricane x2.1: the Chinese of the whole help, then split) */
-            const char *h = s_help[s_cat_rows[cat][row]], *zh = ngb_zh(h), *nl;
-            if (zh)
-                h = zh;
-            nl = strchr(h, '\n');
-            const int hy = n > 8 ? 4 : 0;   /* (upstream: a full page's help 4 lower) */
+        {   /* a help of two lines: split at its \n */
+            const char *h = s_help[s_cat_rows[cat][row]], *nl = strchr(h, '\n');
+            const int hy = n > 8 ? 4 : 0;
             char first[160];
             if (nl && (size_t)(nl - h) < sizeof first) {
                 memcpy(first, h, (size_t)(nl - h));
                 first[nl - h] = 0;
-                /* Hurricane: a line higher, so the second is where a help of one line is (below it the game's
-                 * Back prompt, which upstream's second line ran into); still clear of an eighth row (ROW_Y0 + 192).
-                 * A full page (nine rows) has no room above: there the lines as upstream draws them. */
-                const int y1 = n > 8 ? SET_HELP_Y + hy : SET_HELP_Y - 18;
-                page_text_fit(px, m, first, 445, y1, 15, 0xFFFFFF, 2, 440);
-                page_text_fit(px, m, nl + 1, 445, y1 + 18, 15, 0xFFFFFF, 2, 440);
+                page_text_fit(px, m, first, 445, SET_HELP_Y + hy, 15, 0xFFFFFF, 2, 440);
+                page_text_fit(px, m, nl + 1, 445, SET_HELP_Y + hy + 18, 15, 0xFFFFFF, 2, 440);
             } else {
                 page_text_fit(px, m, h, 445, SET_HELP_Y + hy, 15, 0xFFFFFF, 2, 440);
             }
@@ -1327,18 +1266,12 @@ static int styled_word(uint32_t *px, int w, int h, const stbtt_fontinfo *f, cons
                        float sx, int x, const Style *st, int shadow)
 {
     float cap = (float)(st->bot - st->top + 1), size = cap_px(f, cap);
+    int game = s_game_font;
+    s_game_font = 0;
+    int ww = (int)ceilf(text_width(f, word, size, sx)) + 2;
     uint8_t *m = calloc((size_t)w * h, 1);
-    int ww;
-    const NgbZhArt *art = ngb_zh_art(word);
-    if (art) {   /* Hurricane x2.1: as x2.1's Options words, rows 0-19 of the picture's 32 its letters */
-        ww = (int)ceilf(art_blit(m, w, h, art, (float)x, (float)st->top, cap / 20, cap / 20)) + 2;
-    } else {
-        int game = s_game_font;
-        s_game_font = 0;
-        ww = (int)ceilf(text_width(f, word, size, sx)) + 2;
-        draw_text(m, w, h, f, word, size, sx, (float)x, (float)st->bot + 1);
-        s_game_font = game;
-    }
+    draw_text(m, w, h, f, word, size, sx, (float)x, (float)st->bot + 1);
+    s_game_font = game;
     float *sh = malloc(sizeof *sh * w * h);
     for (int y = 0; y < h; y++)
         for (int X = 0; X < w; X++) {
@@ -1428,7 +1361,7 @@ static int rp_make_words(uint32_t hdr, uint32_t pal)
         s_rp_uv[i][0] = (float)(w - 6) / w;
         s_rp_uv[i][1] = (float)(w - 2) / w;
     }
-    int ok = x < w - 8 && (s_rp[1].t.hdr || make_texture(&s_rp[1].t, w, h, MEM32(hdr + 0xC) & 0xFF));
+    int ok = x < w - 8 && make_texture(&s_rp[1].t, w, h, MEM32(hdr + 0xC) & 0xFF);
     if (ok)
         upload(&s_rp[1].t, px);
     free(px);
@@ -1455,8 +1388,6 @@ static int rp_skip(uint32_t id)
     return 1;
 }
 
-void ngb_recomp_pictures_off(void);
-
 /* Each sprite the game queues while RECOMP SETTINGS is open: ours in place. */
 static void rp_check(uint32_t id)
 {
@@ -1474,17 +1405,9 @@ static void rp_check(uint32_t id)
     uint32_t entry = 0x8DBB28 + MEM32(def + 0x10) * 8;
     if (s_rp[k].made < 0)
         return;                                        /* could not: the game's */
-    static int rp_zh;                                  /* Hurricane x2.1: the words' language */
-    if (k == 1 && s_rp[1].made > 0 && rp_zh != ngb_zh_on()) {
-        ngb_recomp_pictures_off();                     /* the game's back, then ours again */
-        s_rp[1].made = 0;
-    }
     if (!s_rp[k].made) {
-        uint32_t src = s_rp[k].t.hdr && MEM32(entry) == s_rp[k].t.hdr ? s_rp[k].orig : MEM32(entry);
-        if (k == 1)
-            rp_zh = ngb_zh_on();
-        int ok = k == 0 ? rp_make_header(src, MEM32(entry + 4))
-                        : rp_make_words(src, MEM32(entry + 4));
+        int ok = k == 0 ? rp_make_header(MEM32(entry), MEM32(entry + 4))
+                        : rp_make_words(MEM32(entry), MEM32(entry + 4));
         s_rp[k].made = ok ? 1 : -1;
         if (!ok) {
             fprintf(stderr, "[RECOMP] the Options %s picture is not one read here: the game's\n",
@@ -2384,39 +2307,9 @@ uint32_t ngb_sprite_def(uint32_t id)
     return sprite_def(id);
 }
 
-/* Hurricane x2.1: the plate and glow again when the game's text language changes (Settings / 设置). */
-static int s_plate_zh;
-
-static void plates_refresh(void)
-{
-    int zh = ngb_zh_on();
-    if (zh == s_plate_zh)
-        return;
-    uint32_t def = sprite_def(EXIT_PLATE);
-    uint32_t idx = def ? MEM32(def + 0x10) : PT_TEX;
-    if (idx >= PT_TEX)
-        return;
-    uint32_t hdr = MEM32(0x8DBB28 + idx * 8), pal = MEM32(0x8DBB2C + idx * 8);
-    int w, h;
-    uint32_t *plate = hdr ? read_texture(hdr, pal, &w, &h) : NULL;
-    if (!plate || w != s_tex[0].w || h != s_tex[0].h) {
-        free(plate);
-        return;
-    }
-    s_plate_zh = zh;
-    make_plate(plate, w, h);
-    upload(&s_tex[0], plate);
-    memset(plate, 0, sizeof *plate * w * h);
-    make_glow(plate, w, h);
-    upload(&s_tex[1], plate);
-    free(plate);
-}
-
 /* Once the pause menu's sprites are loaded: our plate, glow and page. */
 static int pt_ready(void)
 {
-    if (s_ready > 0)
-        plates_refresh();
     if (s_ready >= 0 || !s_enabled)
         return s_ready > 0;
     uint32_t def = sprite_def(EXIT_PLATE);
@@ -2448,7 +2341,6 @@ static int pt_ready(void)
         free(plate);
         return 0;
     }
-    s_plate_zh = ngb_zh_on();
     make_plate(plate, w, h);
     upload(&s_tex[0], plate);
     memset(plate, 0, sizeof *plate * w * h);
@@ -2809,8 +2701,7 @@ static void pt_draw(void)
     if (s_cat == CAT_CTL)                             /* and the bindings, and waiting for one, and the pad's set */
         shown ^= (int)(pic_gen() & 0x7FF) << 1 ^ ngb_bind_capturing() ^ ngb_pad_set_pad() << 25;
     if (s_drawn.page != 0 || s_focus != s_drawn.focused || shown != s_drawn.row ||
-        memcmp(vals, s_drawn.vals, sizeof vals) || s_drawn.zh != ngb_zh_on()) {
-        s_drawn.zh = ngb_zh_on();
+        memcmp(vals, s_drawn.vals, sizeof vals)) {
         draw_page(s_focus, s_cat, s_row);
         if (s_cat == CAT_CTL && getenv("NGB_CTL_LOG"))   /* NGB_CTL_LOG=1: the Controls list as drawn */
             fprintf(stderr, "[CTL] row %d col %d top %d\n", s_row, s_ctl_col, s_ctl_top);
@@ -3512,8 +3403,7 @@ static void pt_exit_draw(void)
     if (s_focus != was && !(key == K_OK && s_exit_row == 0))
         play_sound(s_focus ? 6 : 3);
     int shown = s_exit_row * 4 + s_exit_armed + 1;
-    if (s_drawn.page != 1 || s_focus != s_drawn.focused || shown != s_drawn.row || s_drawn.zh != ngb_zh_on()) {
-        s_drawn.zh = ngb_zh_on();
+    if (s_drawn.page != 1 || s_focus != s_drawn.focused || shown != s_drawn.row) {
         draw_exit_page(s_focus, s_exit_row, 0);
         s_drawn.page = 1;
         s_drawn.focused = s_focus;
