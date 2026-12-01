@@ -86,7 +86,8 @@ endif()
 set(NGB_FONTS
     "EBGaramond-ExtraBoldItalic.ttf\;ngb_font_tab"
     "LiberationSerif-Regular.ttf\;ngb_font_body"
-    "LiberationSerif-Bold.ttf\;ngb_font_label")
+    "LiberationSerif-Bold.ttf\;ngb_font_label"
+    "NGBHanzi-Bold.ttf\;ngb_font_cjk")
 set(NGB_FONT_SOURCES)
 foreach(entry ${NGB_FONTS})
     list(GET entry 0 file)
@@ -145,6 +146,10 @@ add_library(ngb_gen OBJECT ${RECOMP_GEN_SOURCES}
     ${CMAKE_CURRENT_SOURCE_DIR}/src/movie_skip.c
     ${CMAKE_CURRENT_SOURCE_DIR}/src/costume_menu.c
     ${CMAKE_CURRENT_SOURCE_DIR}/src/pc_menu.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/fx_dump.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/ui_zh.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/ui_zh_text.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/ngb_compat.c
     ${CMAKE_CURRENT_SOURCE_DIR}/src/pause_tab.c
     ${CMAKE_CURRENT_SOURCE_DIR}/src/game_prompts.c
     ${CMAKE_CURRENT_SOURCE_DIR}/src/app_icon.c
