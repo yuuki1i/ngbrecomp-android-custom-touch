@@ -173,6 +173,7 @@ add_library(ngb_gen OBJECT ${RECOMP_GEN_SOURCES}
     ${CMAKE_CURRENT_SOURCE_DIR}/src/hurricane_zh_data.c
     ${CMAKE_CURRENT_SOURCE_DIR}/src/fx_dump.c
     ${CMAKE_CURRENT_SOURCE_DIR}/src/ui_zh.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/ngb_compat.c
     ${CMAKE_CURRENT_SOURCE_DIR}/src/ui_zh_text.c
     # The Direct3D hooks (docs/renderer.md, tools/take_d3d.py).
     ${CMAKE_CURRENT_SOURCE_DIR}/src/d3d/d3d.c

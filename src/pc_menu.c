@@ -13,7 +13,7 @@
  *
  * The main menu's RECOMP SETTINGS (src/main_menu.c) opens this menu as
  * OPTIONS does, but on pages of ours: page 0's categories become
- * Graphics, Display and Startup Settings, Gameplay and Cheats,
+ * Graphics, Display and Startup Settings, Gameplay, Cheats and Controls,
  * opening pages 10-15 (no Exit row: the column has six, and B leaves) --
  * the recomp's settings as rows with values, like Video Settings'; Cheats'
  * row Unlocks puts the unlocks' rows in its page's place (unl_show) -- and
@@ -51,13 +51,13 @@ int ngb_settings_size_count(int aspect);   /* src/launcher.c */
 void ngb_settings_size_at(int aspect, int i, int *w, int *h);
 
 #define MENU_STATE 0xDA41D0       /* the Options menu: page, row, ... */
-#define PAGE_GFX   10             /* ours: Graphics, Display, Sound, Gameplay and Cheats */
+#define PAGE_GFX   10             /* ours: Graphics, Display, Sound, Gameplay, Cheats, Controls */
 #define PAGE_DISP  11
 #define PAGE_SOUND 12
 #define PAGE_GAME  13             /* Gameplay: the optional changes to play (the Quick Menu) */
 #define PAGE_CHEAT 14
-#define PAGE_CTRL  15             /* Retained internally for legacy save/menu compatibility; no longer exposed */
-#define N_OURS     5              /* Touch controls replace the legacy Controls category */
+#define PAGE_CTRL  15             /* Controls: the bindings' panel (src/pause_tab.c) over it */
+#define N_OURS     6
 #define UNL_ACTION 16             /* Cheats' row Unlocks: its rows in the page's place (unl_show), not a page */
 #define PC_CLOSER  8              /* a page of more than seven rows: closer, clear of the information line */
 
@@ -87,6 +87,7 @@ static const uint8_t s_rows_sound[] = { ROW_POSAUDIO, ROW_AUDIOOUT };
 static const uint8_t s_rows_game[] = { ROW_QUICKSCALE, ROW_QUICKFREEZE, ROW_ESSCHARGE, ROW_CUTSKIP, ROW_RESPONSIVE, ROW_SHURIKEN };   /* (x2.1: no Intercept, Bow Crosshair, Talisman rows -- its own) */
 static const uint8_t s_rows_cheat[] = { ROW_HEALTH, ROW_NINPO, ROW_ESSENCE, ROW_SCARABS, ROW_INFITEMS, ROW_INFAMMO,
                                         ROW_ONEHIT, ROW_UNLOCKS };
+static const uint8_t s_rows_ctrl[] = { ROW_BACK };   /* (under the Controls panel, src/pause_tab.c: a page has a row) */
 static const uint8_t s_rows_unl[] = { ROW_ALLDIFF, ROW_ALLCOST, ROW_MISSIONS, ROW_ARCADE, ROW_MOVIES, ROW_ALLWEAP,
                                       ROW_ALLARM, ROW_ALLSCROLL };
 static const struct { const uint8_t *kinds; int n; } s_ours[N_OURS] = {
@@ -95,6 +96,7 @@ static const struct { const uint8_t *kinds; int n; } s_ours[N_OURS] = {
     { s_rows_sound, (int)sizeof s_rows_sound },
     { s_rows_game, (int)sizeof s_rows_game },
     { s_rows_cheat, (int)sizeof s_rows_cheat },
+    { s_rows_ctrl, (int)sizeof s_rows_ctrl },
 };
 #define N_UNL (int)sizeof s_rows_unl
 #define N_WS  (int)sizeof s_rows_ws
@@ -278,7 +280,7 @@ static const struct { uint32_t id; const char *text; } s_text[] = {
     { D_UNLOCKS,  "Difficulties, costumes and the main menu's extras (saved); weapons, armlets and scrolls (this session)." },
     { T_INFITEMS, "Infinite Items" },
     { T_INFAMMO,  "Infinite Projectiles" },
-    { D_INFITEMS, "Healing items, talismans and jewels are not used up. For this session only." },
+    { D_INFITEMS, "Healing items, the Talisman of Rebirth and the Jewel of the Demon Seal are not used up.\nFor this session only." },
     { D_INFAMMO,  "Shuriken, smoke bombs, arrows and spears are not used up. For this session only." },
     { T_QUICKSCALE0 + 0, "150%" }, { T_QUICKSCALE0 + 1, "125%" },
     { T_QUICKSCALE0 + 2, "100%" }, { T_QUICKSCALE0 + 3, "75%" },
@@ -573,10 +575,9 @@ static int read_float(uint32_t va, float *f)
 static int game_widescreen_mode(void)
 {
     static int on = -1;
-    if (on < 0)   /* the game's own widescreen, as upstream 1.0.6: its 2D is drawn at its own shape,
-                   * not stretched by the renderer (which blurred the menus and pushed GAME OVER's
-                   * Yes/No off the screen). NGB_GAME_WIDESCREEN=0 asks for the stretch instead. */
-        on = !(getenv("NGB_GAME_WIDESCREEN") && !strcmp(getenv("NGB_GAME_WIDESCREEN"), "0"));
+    if (on < 0)   /* the game's own widescreen, as upstream 1.0.6: its 2D drawn at its own shape,
+                   * not stretched by the renderer (the stretch blurred the menus) */
+        on = (getenv("NGB_GAME_WIDESCREEN") && getenv("NGB_GAME_WIDESCREEN")[0] == '0') ? 0 : 1;
     return on;
 }
 
@@ -1042,17 +1043,21 @@ static void menu_sound(uint32_t which)
 int ngb_cheats_unlocked(void);    /* src/ingame_menu.c */
 int ngb_cheats_ask_open(void);    /* src/pause_tab.c */
 int ngb_cheats_ask_tick(void);
+static int s_cheat_asking, s_cheat_back;
 
 void sub_0017F4E0(void)
 {
     RECOMP_ENTRY(0x0017F4E0u);
     /* (as the page opens -- sub_00184AE0 sets +0x18 to 2 and +0x11 to 1 -- not while it closes: the page stays 14) */
     if (s_recomp && page_now() == PAGE_CHEAT && (MEM32(MENU_STATE + 0x18) & 2) && MEM8(MENU_STATE + 0x11) == 1 &&
-        !ngb_cheats_unlocked()) {
-        /* No "Do you want to use cheats?" any more: its box took the pad while the game's own page was drawing
-         * over it, so the pad was gone and nothing on screen said why (the page froze). Cheats just open. */
-        ngb_pc_set_setting(46, 1);
-        fprintf(stderr, "[MENU] cheats unlocked on opening the page\n");
+        !s_cheat_asking && !s_cheat_back && !ngb_cheats_unlocked() && ngb_cheats_ask_open())
+        s_cheat_asking = 1;
+    if (s_cheat_asking) {
+        int r = ngb_cheats_ask_tick();
+        if (r >= 0) {
+            s_cheat_asking = 0;
+            s_cheat_back = r == 0;
+        }
     }
     uint32_t ebp = 0;
     ebp = g_ebp;  /* frameless: caller's frame */
@@ -1121,6 +1126,14 @@ loc_0017F535: ;
     goto loc_0017F681;
 
 loc_0017F540: ;
+    if (s_cheat_back) {           /* PC: Use cheats? No: out as the page's Exit row (loc_0017F647's), to its parent */
+        s_cheat_back = 0;
+        if (s_recomp && page_now() == PAGE_CHEAT) {
+            MEM32(edi + 0x1C) = ZX8(MEM8(MEM32(edi + 0x28) + 6));
+            MEM32(0xDA4808) = 0x81;
+            goto loc_0017F681;
+        }
+    }
     _fa = (uint32_t)(MEM8(edi + 0xD)) & 0xFFu; _fb = (uint32_t)(LO8(ebx)) & 0xFFu;
     _fas = (int32_t)(int8_t)(_fa); _fbs = (int32_t)(int8_t)(_fb); /* cmp MEM8(edi + 0xD), LO8(ebx) (8-bit) */
     if (CMP_EQ(_fa, _fb)) goto loc_0017F567; /* je: equal / zero */
