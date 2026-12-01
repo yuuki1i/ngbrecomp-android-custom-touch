@@ -29,6 +29,7 @@ typedef struct NgbSettings {
     int positional_audio;   /* 3D sounds placed left and right (#30): 0 off, 1 the HRTF filters, 2 panning only (#86), 3 both mixed (#126) */
     int show_hud;           /* the in-play HUD (src/hud.c, #80) */
     int hud_style;          /* Display > HUD Style: 0 as the game draws it, 1 Compact (src/d3d/vk/backend.cpp, #121) */
+    int intercept;         /* Gameplay > Intercept (the official 1.0.6 page asks it) */
     int talisman;           /* Gameplay > Talisman of Rebirth: 1 used as Ryu dies (the game's), 0 never (src/cheats.c) */
     int frame_interp;       /* Graphics > Frame Interpolation (src/d3d/gpu/threaded.cpp, #226): 0 off, 1 Full Rate, 2 Half Rate, 3 2x */
     int text_language;      /* settings.ini text_language (no menu, #236): 0 auto (the system's language), 1 English, 2 Japanese */
