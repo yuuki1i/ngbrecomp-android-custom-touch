@@ -132,11 +132,9 @@ int ngb_quick_scale_step(int v, int dir)
     return order[(i + (dir < 0 ? n - 1 : 1)) % n];
 }
 
-void ngb_settings_load(NgbSettings *s)
+/* The settings as a first start has them (and Default Settings puts back, src/ingame_menu.c) */
+void ngb_settings_defaults(NgbSettings *s)
 {
-    char path[1100], line[256];
-    FILE *f;
-
     memset(s, 0, sizeof *s);   /* off unless set: All Costumes, All Difficulties, the unlocks, 4:3 movies... */
     s->aspect = ASPECT_16_9;
     s->width = 1280;
@@ -172,7 +170,14 @@ void ngb_settings_load(NgbSettings *s)
     s->touch_autohide = 0;      /* the touch controls always shown unless their hide button says (#285) */
     s->skip_intro = 0;
     s->show_launcher = 1;
+}
 
+void ngb_settings_load(NgbSettings *s)
+{
+    char path[1100], line[256];
+    FILE *f;
+
+    ngb_settings_defaults(s);
     config_path(path, sizeof path, 0);
     f = fopen(path, "r");
     printf("Settings: %s%s\n", path, f ? "" : " (not there yet: the defaults)");
@@ -255,8 +260,14 @@ void ngb_settings_load(NgbSettings *s)
             s->fx_alpha = atoi(val) < 0 ? 0 : atoi(val) > 200 ? 200 : atoi(val);
         } else if (!strcmp(key, "fx_glow")) {
             s->fx_glow = atoi(val) < 0 ? 0 : atoi(val) > 300 ? 300 : atoi(val);
-        } else if (!strcmp(key, "touch_autohide")) {
-            s->touch_autohide = atoi(val) == 1;
+        } else if (!strcmp(key, "fov")) {
+            s->fov = (atoi(val) + 2) / 5 * 5;   /* (the menus step in fives) */
+            if (s->fov != 0 && (s->fov < 55 || s->fov > 100))
+                s->fov = 0;
+        } else if (!strcmp(key, "menu_aspect")) {
+            s->menu_aspect = atoi(val) != 0;
+        } else if (!strcmp(key, "boss_names")) {
+            s->boss_names = atoi(val) < 0 || atoi(val) > 2 ? 0 : atoi(val);
         } else if (!strcmp(key, "shuriken_icon")) {
             s->shuriken_icon = atoi(val) != 0;
         } else if (!strcmp(key, "hud_aspect")) {
@@ -373,6 +384,9 @@ void ngb_settings_save(const NgbSettings *s)
     fprintf(f, "fx_b = %d\n", s->fx_b);
     fprintf(f, "fx_alpha = %d\n", s->fx_alpha);
     fprintf(f, "fx_glow = %d\n", s->fx_glow);
+    fprintf(f, "fov = %d\n", s->fov);
+    fprintf(f, "boss_names = %d\n", s->boss_names);
+    fprintf(f, "menu_aspect = %d\n", s->menu_aspect);
     fprintf(f, "touch_layout = %d\n", s->touch_layout);
     fprintf(f, "touch_opacity = %d\n", ngb_touch_opacity_value(s->touch_opacity));
     fprintf(f, "touch_autohide = %d\n", s->touch_autohide);

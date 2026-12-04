@@ -76,6 +76,10 @@ Driving and watching a headless run:
 - `NV2A_CAPTURE=<prefix>` and `NV2A_CAPTURE_EVERY=<n>`: a PPM of the presented picture every n
   frames. Keep `render_scale` low in test settings, or the captures fill `/tmp`.
 - `NV2A_FPS_LOG=1`: frame rate, and `[LAT]` presentation timing.
+- `NV2A_FLIP_WAIT_MS=<ms>` (4 by default, up to 40): how long each vblank tick waits for the title's flip
+  before it goes on without it (#244, #288). `NGB_TEST_SWAP_BURN_US=<us>[:<up to us more>[:<spike us>:<n>]]`
+  keeps the game thread busy that long each frame (and that much longer for one frame in n), standing in for a
+  slower CPU.
 - `NV2A_PACE_LOG=1`: every 2 s, how the frames are paced (`[PACE]`): the vblank's lateness, the flip releases
   and stalls, the guest's naps polling the GPU, the software-method interrupts, why the PFIFO thread was idle
   (no commands, a flip, held at the Multithreaded Renderer's gate...), and with that renderer its hand-overs
@@ -108,6 +112,8 @@ Driving and watching a headless run:
   `RECOMP_PAD_LIVE`: a stray Start in play opens the pause menu and the pad cannot close it.
 - The attract demo plays out a little differently on every run: compare captures by what they show
   (counts, colours over a region), not frame by frame against another run.
+- `NGB_TEST_DIE=<file>`: Ryu's health to nothing once when the file appears (a Game Over, or the Talisman of
+  Rebirth's revival), the game's own check kept right; poking the health directly sends the game back to the title.
 - `NGB_CHEATS=1000` (infinite health) keeps a scripted walk alive; `NGB_D3D_SHADERDUMP=<dir>` writes every
   shader made (file names match a trace's `shaders` field).
 - `NGB_MODE_LOG=2` (2D-screen decisions per frame), `NGB_HUD_GROUP_TRACE=1` (HUD placement),

@@ -26,3 +26,16 @@ int ngb_menu_row_get(int row) { (void)row; return 0; }
 void ngb_menu_row_change(int row, int dir) { (void)row; (void)dir; }
 void ngb_menu_row_value(int row, char *out, size_t n) { (void)row; if (out && n) out[0] = 0; }
 void ngb_menu_request_touch_editor(void) { }
+
+/* v1.1.0's renderer asks the menus how the 2D screens are boxed (Menus and Screens, #301) and what
+ * Field of View scales the crosshair by. This build keeps the hurricane menu pages, so both answer
+ * the game's own shape: no narrowing, no field-of-view scale. */
+void ngb_menu_box(float *kx, float *ky) { if (kx) *kx = 1.0f; if (ky) *ky = 1.0f; }
+float ngb_fov_screen_scale(void) { return 1.0f; }
+
+/* v1.1.0's own pages answer these; the hurricane pages kept here do not, and the game's frame tick and
+ * renderer only need them to exist. */
+int ngb_gameover_recent(void) { return 0; }
+void ngb_text_language_chosen(int japanese) { (void)japanese; }
+void ngb_volume_tick(void) { }
+int ngb_volume(int k) { (void)k; return 0; }

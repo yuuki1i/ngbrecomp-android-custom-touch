@@ -1,4 +1,4 @@
-![Ninja Gaiden Black Recompiled](docs/images/banner.jpg)
+![Ninja Gaiden Black Recompiled](docs/images/banner.png)
 
 # Ninja Gaiden Black Recompiled
 
@@ -81,6 +81,20 @@ kept); later starts are quicker.
 Needs a 64-bit Linux with glibc 2.35 or newer and a GPU with Vulkan 1.3 drivers (or older drivers that
 have its dynamic rendering and synchronization2 as extensions).
 
+**Arch Linux and its derivatives (CachyOS, Manjaro...):** a community package in the AUR,
+[`ngbrecomp-bin`](https://aur.archlinux.org/packages/ngbrecomp-bin) (by sxdot, #295), installs the AppImage
+from the releases here, with a menu entry and the command `ngbrecomp`, and updates it with the rest of the
+system: `paru -S ngbrecomp-bin` or `yay -S ngbrecomp-bin`, or with `makepkg`:
+
+```sh
+sudo pacman -S --needed base-devel git
+git clone https://aur.archlinux.org/ngbrecomp-bin.git
+cd ngbrecomp-bin
+makepkg -si
+```
+
+It is kept by its author, not here, so a new release can take a while to reach it.
+
 ### Windows
 
 1. Download `NinjaGaidenBlack-windows-x64.zip` and extract it anywhere.
@@ -120,7 +134,11 @@ the game tells the system how long its frames take, which keeps the CPU clocks u
 (on Adreno, Turnip has them).
 
 On Adreno GPUs (Snapdragon phones) whose own driver lacks what the game needs, it uses Turnip, Mesa's
-open driver for Adreno, built into the app; otherwise the phone's own.
+open driver for Adreno, built into the app; otherwise the phone's own. To use a driver of your own (a newer
+Turnip, or PanVK on a Mali), put its `.so` file in a folder named `drivers` beside `log.txt` and add a line
+`NGB_GPU_DRIVER_FILE=<file name>` to `env.txt` there (see "Options" below). `NGB_GPU_DRIVER=turnip`
+uses the built-in Turnip on any Adreno; a driver of your own comes before both. The log says which driver is in use, and why when yours is not:
+then the usual choice is made, and removing the line goes back to it.
 
 Not there yet on Android: "Return to Main Menu" from the pause menu (it closes the game instead).
 
@@ -148,15 +166,16 @@ packages are signed ad hoc, without Developer ID signing or notarization.
 | Log | the terminal, or `log.txt` beside the saves when started without one | `log.txt` beside the saves (or the console it was started from) | `log.txt` beside the saves | `log.txt` beside the saves |
 
 **Text language:** the game's text follows the system's language, Japanese on a Japanese system and English
-otherwise (the disc has only these two). `text_language = japanese` or `english` in `settings.ini` overrides it.
+otherwise (the disc has only these two). "Text and Subtitles" in the game's OPTIONS changes it and is kept for the
+next start, as `text_language = japanese` or `english` in `settings.ini`.
+The voices (English or Japanese) are the game's own choice in OPTIONS, with either text language. The arcade Ninja Gaiden starts its Japanese version when the text is Japanese.
 
 **Options (`env.txt`):** a text file named `env.txt` beside the saves (the first row above), or next to the
 program, with one option a line (`NAME=value`), for the options that have no menu, like `NV2A_TEX_DUMP` for
 texture packs. Each one can also be set in the environment, which wins (and the one beside the saves wins over the
 one next to the program). The log says which files were read.
 
-**Icon:** the program's icon (the title logo's first letter) is made from your own game files, since it is game
-art and not in the release. It is the window's icon, and on Linux it is also written to
+**Icon:** the program's icon (the README banner's N) is the window's icon, and on Linux it is also written to
 `~/.local/share/icons/hicolor` as `ninja-gaiden-black`, so a menu entry naming that icon shows it.
 
 **Portable mode:** with a file named `portable.txt` next to `NinjaGaidenBlack.exe` (or the AppImage or Mac app),
@@ -220,7 +239,9 @@ of the pause menu. Changes apply at once and are saved.
   is on keeps what it gave
 - **Controls**: rebind every action (two keys or mouse buttons and a controller button each; Ninpo
   and Wind Run can take two controller buttons pressed together); camera inversion; start in third
-  person; Camera Sensitivity; Button Prompts; Toggle HUD (not bound unless chosen). The page shows
+  person; D-Pad Camera While Charging; Camera Sensitivity; Start+Back Reset; Button Prompts; Button
+  Resolution (High: the prompts drawn sharper above 1x, in the game's style); Toggle HUD (not bound unless
+  chosen). The page shows
   each binding as its key or button picture. A key or button bound to an action is taken from the
   one that had it (Pause always keeps a controller button). The bindings follow the game's own
   Button Settings: an action keeps its key or button whatever the game's Options assign
@@ -263,6 +284,8 @@ Control. **Camera Sensitivity** (25%–300%) sets how fast the mouse, the right 
 turn it; over 100% the camera turns faster than the game's own top speed (the third-person camera's
 left and right; its up and down stays the game's). Holding Start and Back (Select) is the game's own reset to
 the title screen; turn off **Start+Back Reset** (Controls) if another program uses that combination.
+**D-Pad Camera While Charging** (Controls, off by default) gives the d-pad to the camera while an Ultimate
+Technique charges, the left stick still aiming the release (#150).
 
 With the **Quick Menu** on (RECOMP SETTINGS → Gameplay), Up and Down on the d-pad (or the Up / Down
 arrows, 1 / 2) open it on the melee weapons or the items, and Left and Right on the previous or next
@@ -284,6 +307,20 @@ packages carry `NinjaTrilogy` and `NinjaTomoe` next to the game (on Android, `li
 the main menu's **ARCADE NINJA GAIDEN** and the cabinet in Han's Bar. In the arcade, Back pauses:
 **B** quits back to Ninja Gaiden Black, **Y** goes to the arcade's title. It opens in the window mode
 the game was in.
+
+## Fixes to the original game
+
+Bugs the original game has too, fixed here:
+
+- Volcano areas: a faint, streaky band at the right edge of the screen, where the heat haze read past
+  the side of the screen and repeated its last column. The haze now fades out near the edges
+  (`NGB_D3D_HAZE_CLAMP=1` brings the original look back) ([#55](https://github.com/gamboozino/ngbrecomp/issues/55)).
+- The Kitetsu's sheathe click played only at its middle level: the game's motion scripts check for
+  that one item. It now plays at levels 1 and 3 too ([#229](https://github.com/gamboozino/ngbrecomp/issues/229)).
+- The hit counter's count overlapped the word "HITS" in the US release. "HITS" now sits 6 pixels
+  to the right, as in the European release ([#238](https://github.com/gamboozino/ngbrecomp/issues/238)).
+- Original HUD: the box behind the Ninpo orb showed as black pixels at the orb frame's edge on bright
+  backgrounds. With HUD Aspect Corrected, the Ninpo icon also sits in the middle of its frame ([#272](https://github.com/gamboozino/ngbrecomp/issues/272)).
 
 ## Known issues
 
@@ -364,7 +401,7 @@ If you'd like to support the project: [GitHub Sponsors](https://github.com/spons
   [Mobile Controls](https://kenney.nl/assets/mobile-controls) (CC0)
 - [Pillow](https://python-pillow.github.io): its resampling and shape drawing, ported to C for the button
   prompts and touch pieces made from the game's art (MIT-CMU)
-- Banner lettering: Chakra Petch by Cadson Demak (SIL Open Font License)
+- Banner lettering: GAIDEN and RECOMPILED in Russo One by Jovanny Lemonad (SIL Open Font License)
 
 ### Contributors
 
