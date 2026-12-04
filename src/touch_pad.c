@@ -433,7 +433,7 @@ static void layout_load(void) {
     FILE *fp=fopen(s_layout_path,"r");
     if(!fp&&s_preset==0){char *legacy=SDL_GetPrefPath("NinjaGaidenBlack","touch-controls");if(legacy){snprintf(s_layout_path,sizeof s_layout_path,"%s/touch-controls-v1.cfg",legacy);SDL_free(legacy);fp=fopen(s_layout_path,"r");}}
     if(!fp)return; char line[192]; bool legacy_ids=true;
-    if(!fgets(line,sizeof line,fp)||!strstr(line,"NGB_TOUCH_LAYOUT_V5")){fclose(fp);return;}   /* (a layout from the first editor: the hand-made default beats its scatter) */
+    if(!fgets(line,sizeof line,fp)||!strstr(line,"NGB_TOUCH_LAYOUT_V5")&&!strstr(line,"NGB_TOUCH_LAYOUT_V6")){fclose(fp);return;}   /* (a layout from the first editor: the hand-made default beats its scatter) */
     rewind(fp);
     int v6 = 0;
     memset(s_turbo, 0, sizeof s_turbo);
