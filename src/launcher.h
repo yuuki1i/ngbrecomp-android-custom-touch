@@ -35,6 +35,12 @@ typedef struct NgbSettings {
     int bow_crosshair;      /* Gameplay > Bow Crosshair: a dot in the middle while aiming a bow in first person (src/camera.c, #228) */
     int touch_layout;       /* Android: the touch controls' layout, 0 the other one, 1 Classic, the default (src/touch_pad.c, #285) */
     int touch_opacity;      /* Android: the touch controls' opacity, percent, 30..100 (their button, #285) */
+    int fx_trail;           /* Effects > Trail Density: the afterimages' and weapon trails' share of their strength, percent, 0..200 (100 the game's) */
+    int fx_dump;            /* Effects > Effect Capture: record the effect draws to fx-dump.txt, once per press (the tuning of the trails) */
+    int fx_on;              /* Effects > the trails' own switch: 0 draws none of them at all (default 1) */
+    int fx_r, fx_g, fx_b;   /* Effects > Trail Colour: what the afterimages and trails are tinted with, percent each (100 the game's) */
+    int fx_alpha;           /* Effects > Trail Opacity: their alpha, percent, 0..200 (100 the game's) */
+    int fx_glow;            /* Effects > Trail Glow: their brightness, percent, 0..300 (100 the game's) */
     int touch_autohide;     /* Android: 1 the touch controls hidden when untouched 3 s (their button, #285) */
     int fov;                /* Display > Field of View: the vertical one in play, degrees; 0 the game's own 50 (src/pc_menu.c) */
     int menu_aspect;        /* Display > Menus and Screens: 0 stretched as the game's widescreen mode draws them, 1 at 4:3

@@ -47,8 +47,17 @@ echo "== recomp"
 # --exclude-manual: functions defined by hand in recomp_manual.c are not
 # generated, so the hand-written body is the one that links;
 # src/manual_functions.json lists those defined elsewhere (src/fibers.c).
+# The Chinese (vb-zh-x2.1) disc patches its Game Over screen's "continue?" logic into a code cave
+# (0xDC8380) that reads the caller's ebp: without the table the call at 0x2026A8 lands on the stock
+# function, the menu state 2/3 is never written and the Yes/No prompt never comes. pipeline_win.sh
+# passes it; this one did not, which is the whole difference between a working build and this one.
+ebp_args=()
+if [ -f "$here/src/ebp_to_callee.json" ]; then
+    ebp_args=(--ebp-to-callee "$here/src/ebp_to_callee.json")
+fi
 "$py" -m tools.recomp "$xbe" --all --split 250 \
     --game-name "Ninja Gaiden Black" \
+    "${ebp_args[@]}" \
     --exclude-manual "$here/src/recomp_manual.c" \
     --manual-functions "$here/src/manual_functions.json" \
     --gen-dir "$here/src/recomp/gen" > "$here/recomp_log.txt" 2>&1 \

@@ -11,7 +11,6 @@
  * NGB_VSYNC, NV2A_SCALE) still override them, for testing.
  */
 #include <SDL.h>
-#include "hurricane_version.h"
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -160,6 +159,13 @@ void ngb_settings_defaults(NgbSettings *s)
     s->talisman = 1;
     s->quick_menu_scale = 0;    /* the quick menu off unless chosen (Gameplay) */
     s->touch_opacity = 100;     /* (the touch controls as 1.0.2 drew them) */
+    s->fx_trail = 100;          /* the effects as the game has them */
+    s->fx_dump = 0;
+    s->fx_on = 0;                        /* (off until asked: the blend-back path is not proven yet, and a
+                                          * scene that flickers is worse than a slider that waits) */
+    s->fx_r = s->fx_g = s->fx_b = 100;
+    s->fx_alpha = 100;
+    s->fx_glow = 100;
     s->touch_layout = 1;        /* Classic (#285) */
     s->touch_autohide = 0;      /* the touch controls always shown unless their hide button says (#285) */
     s->skip_intro = 0;
@@ -238,6 +244,22 @@ void ngb_settings_load(NgbSettings *s)
             s->touch_layout = atoi(val) == 1;
         } else if (!strcmp(key, "touch_opacity")) {
             s->touch_opacity = ngb_touch_opacity_value(atoi(val));
+        } else if (!strcmp(key, "fx_trail")) {
+            s->fx_trail = atoi(val) < 0 ? 0 : atoi(val) > 200 ? 200 : atoi(val);
+        } else if (!strcmp(key, "fx_dump")) {
+            s->fx_dump = atoi(val) != 0;
+        } else if (!strcmp(key, "fx_on")) {
+            s->fx_on = atoi(val) != 0;
+        } else if (!strcmp(key, "fx_r")) {
+            s->fx_r = atoi(val) < 0 ? 0 : atoi(val) > 200 ? 200 : atoi(val);
+        } else if (!strcmp(key, "fx_g")) {
+            s->fx_g = atoi(val) < 0 ? 0 : atoi(val) > 200 ? 200 : atoi(val);
+        } else if (!strcmp(key, "fx_b")) {
+            s->fx_b = atoi(val) < 0 ? 0 : atoi(val) > 200 ? 200 : atoi(val);
+        } else if (!strcmp(key, "fx_alpha")) {
+            s->fx_alpha = atoi(val) < 0 ? 0 : atoi(val) > 200 ? 200 : atoi(val);
+        } else if (!strcmp(key, "fx_glow")) {
+            s->fx_glow = atoi(val) < 0 ? 0 : atoi(val) > 300 ? 300 : atoi(val);
         } else if (!strcmp(key, "touch_autohide")) {
             s->touch_autohide = atoi(val) == 1;
         } else if (!strcmp(key, "fov")) {
@@ -359,6 +381,14 @@ void ngb_settings_save(const NgbSettings *s)
     fprintf(f, "fov = %d\n", s->fov);
     fprintf(f, "boss_names = %d\n", s->boss_names);
     fprintf(f, "menu_aspect = %d\n", s->menu_aspect);
+    fprintf(f, "fx_trail = %d\n", s->fx_trail);
+    fprintf(f, "fx_dump = %d\n", s->fx_dump);
+    fprintf(f, "fx_on = %d\n", s->fx_on);
+    fprintf(f, "fx_r = %d\n", s->fx_r);
+    fprintf(f, "fx_g = %d\n", s->fx_g);
+    fprintf(f, "fx_b = %d\n", s->fx_b);
+    fprintf(f, "fx_alpha = %d\n", s->fx_alpha);
+    fprintf(f, "fx_glow = %d\n", s->fx_glow);
     fprintf(f, "touch_layout = %d\n", s->touch_layout);
     fprintf(f, "touch_opacity = %d\n", ngb_touch_opacity_value(s->touch_opacity));
     fprintf(f, "touch_autohide = %d\n", s->touch_autohide);
@@ -659,7 +689,7 @@ int ngb_launcher_run(NgbSettings *s)
         return 1;                /* no screen: just start */
     }
     nv2a_mouse_filter_install(); /* motions the player didn't make (alt-tab back, a pointer at rest): none (#281) */
-    win = SDL_CreateWindow(NGB_WINDOW_TITLE, SDL_WINDOWPOS_CENTERED,
+    win = SDL_CreateWindow("Ninja Gaiden Black", SDL_WINDOWPOS_CENTERED,
                            SDL_WINDOWPOS_CENTERED, LW, LH,
                            SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
     SDL_StopTextInput();         /* no typing here: no input method's window over it (see present_sdl.c) */
