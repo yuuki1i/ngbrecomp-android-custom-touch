@@ -4,15 +4,23 @@
 #include "launcher_font.h"
 #include "quick_select.h"
 #include "bindings.h"
+#include "hurricane_zh.h"
 #include <SDL.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef _WIN32
+#include <dirent.h>
+#include <strings.h>
+#include <unistd.h>
+#endif
 
 int xbox_mod_file(const char *rel, char *out, size_t n);   /* xboxrecomp kernel_path.c: a mod in a game file's place */
 
 int ngb_pc_setting(int which);
 void ngb_pc_set_setting(int which, int value);   /* src/ingame_menu.c */
+int ngb_ut_charging(void);   /* src/ut_charge.c */
 
 static SDL_SpinLock s_lock;
 static NgbQuickMenu s_menu;
@@ -43,6 +51,30 @@ static uint64_t s_message_until;
 static unsigned s_revision;
 
 void ngb_quick_set_game_dir(const char *path) { snprintf(s_game_dir, sizeof s_game_dir, "%s", path); }
+/* A game file's path, a mod's in its place first (src/game_prompts.c reads the HUD's sprites through it). The
+ * name is matched without regard to case, as the game opens its files: a folder copied with DEMO.AFS plays */
+int ngb_game_file_path(const char *archive, char *out, size_t n)
+{
+    if (xbox_mod_file(archive, out, n))
+        return 1;
+    if (!s_game_dir[0])
+        return 0;
+    snprintf(out, n, "%s/%s", s_game_dir, archive);
+#ifndef _WIN32
+    if (access(out, F_OK) != 0) {
+        DIR *d = opendir(s_game_dir);
+        struct dirent *e;
+        while (d && (e = readdir(d)))
+            if (!strcasecmp(e->d_name, archive)) {
+                snprintf(out, n, "%s/%s", s_game_dir, e->d_name);
+                break;
+            }
+        if (d)
+            closedir(d);
+    }
+#endif
+    return 1;
+}
 
 /* Hidden regression runs use an SDL virtual controller and window events.
  * This exercises the real backend, without sending input to the desktop. */
@@ -128,7 +160,17 @@ void ngb_quick_poll(void)
         hud_held = hud;
         bits &= ~(unsigned)NGB_BIND_HUD_BIT;
     }
+    int utcam = ngb_bind_dpad_camera() && ngb_ut_charging();   /* (asked outside s_lock) */
     SDL_AtomicLock(&s_lock);
+    if (utcam && !(ngb_pc_setting(20) && (s_open || s_block))) {   /* (ngb_quick_controls_active, s_lock held) */
+        /* the D-pad is the camera while an Ultimate Technique charges (src/bindings.c, #150): no quick-menu
+         * open queued from it, and a button still held as the charge ends is not a press then */
+        s_request = 0;
+        s_request_step = 0;
+        s_held = bits;
+        SDL_AtomicUnlock(&s_lock);
+        return;
+    }
     if (!ngb_pc_setting(20))
     {
         /* Off must release modal input, including the held-button block.
@@ -189,6 +231,11 @@ int ngb_quick_available(void)
 int ngb_quick_event(const void *event)
 {
     const SDL_Event *ev = event;
+    /* A finger is not ours: nv2a_window_event_hook (src/ingame_menu.c) turns it into the button event this
+     * page reads, and it only gets there if the finger is left in the queue. Swallowing it here is why the
+     * settings page showed its rows and took no touch at all (user 2026-11-27). */
+    if (ev->type == SDL_FINGERDOWN || ev->type == SDL_FINGERMOTION || ev->type == SDL_FINGERUP)
+        return 0;
     if (ev->type == SDL_KEYDOWN || ev->type == SDL_KEYUP)
     {
         unsigned sc = ev->key.keysym.scancode;
@@ -380,12 +427,43 @@ static unsigned spread(unsigned v, unsigned mask)
     return r;
 }
 
+static void spr_load(Icon *it, const char *name, float *uv);
+
 /* XPR0 .spr packages contain sprite definitions and Xbox texture resources.
  * Inventory pictures use one image; Costume Selection uses several. */
 static Icon *icon(const char *name)
 {
     if (!*name)
         return NULL;
+    for (int i = 0; i < s_icon_count; i++)
+        if (!strcmp(s_icons[i].name, name))
+            return &s_icons[i];
+    if (s_icon_count == 64)
+        return NULL;
+    Icon *it = &s_icons[s_icon_count++];
+    spr_load(it, name, NULL);
+    return it;
+}
+
+/* For the game thread (src/pause_tab.c: the Options menu's pieces on the pause menu's page, where that menu's
+ * textures are not loaded): a sprite's whole texture, read here as for an icon but kept by the caller, and its
+ * texture coordinates. 0 when it could not be read. */
+int ngb_spr_sprite(const char *name, uint32_t **px, int *w, int *h, float uv[4])
+{
+    Icon it;
+    memset(&it, 0, sizeof it);
+    spr_load(&it, name, uv);
+    if (!it.px)
+        return 0;
+    *px = it.px;
+    *w = it.w;
+    *h = it.h;
+    return 1;
+}
+
+/* Reads the sprite "archive/file#sprite" into it (its name kept, px NULL when it could not be read) */
+static void spr_load(Icon *it, const char *name, float *uv)
+{
     /* "archive/file#sprite": another archive than spr.afs (the HUD's game.spr is in demo.afs) */
     char archive[16] = "spr.afs", filename[32];
     const char *slash = strchr(name, '/');
@@ -398,33 +476,25 @@ static Icon *icon(const char *name)
     unsigned sprite = part ? (unsigned)strtoul(part + 1, NULL, 10) : 0;
     if (part)
         *part = 0;
-    for (int i = 0; i < s_icon_count; i++)
-        if (!strcmp(s_icons[i].name, name))
-            return &s_icons[i];
-    if (s_icon_count == 64)
-        return NULL;
-    Icon *it = &s_icons[s_icon_count++];
     snprintf(it->name, sizeof it->name, "%s", name);
     char path[4200];
     FILE *f = xbox_mod_file(archive, path, sizeof path) ? fopen(path, "rb") : NULL;   /* (a mod's, as the game
                                                                                          * reads it: #179) */
-    if (!f) {
-        snprintf(path, sizeof path, "%s/%s", s_game_dir, archive);
+    if (!f && ngb_game_file_path(archive, path, sizeof path))
         f = fopen(path, "rb");
-    }
     if (!f)
-        return it;
+        return;
     unsigned char header[8];
     if (fread(header, 1, 8, f) != 8 || memcmp(header, "AFS\0", 4))
     {
         fclose(f);
-        return it;
+        return;
     }
     unsigned n = u32(header + 4);
     if (!n || n > 4096)
     {
         fclose(f);
-        return it;
+        return;
     }
     unsigned char *table = malloc((n + 1u) * 8u);
     unsigned char *names = malloc(n * 48u);
@@ -459,6 +529,11 @@ static Icon *icon(const char *name)
             break;
         }
         unsigned texture = u32(b + 0x14 + sprite * 24 + 16);
+        if (uv)                                        /* (the sprite's own part of the texture) */
+            for (int k = 0; k < 4; k++) {
+                uint32_t bits = u32(b + 0x14 + sprite * 24 + 4 * (unsigned)k);
+                memcpy(&uv[k], &bits, 4);
+            }
         for (unsigned t = 0; t < texture && resource + 20 <= data; t++)
         {
             resource += 20;
@@ -531,7 +606,7 @@ done:
     free(table);
     free(names);
     fclose(f);
-    return it;
+    return;
 }
 
 static uint32_t *s_px;
@@ -631,6 +706,27 @@ static void panel(float cx, float cy, int width, int height, unsigned alpha)
 
 static void text_at(const char *t, int x, int y, int height, uint32_t color)
 {
+    /* Hurricane x2.1: the text in Chinese, in the embedded font, while the game's text is (src/hurricane_zh.c);
+     * sized and shadowed as the launcher font's below, as src/ingame_menu.c draws its Chinese */
+    const char *z = ngb_zh(t);
+    if (z || ngb_zh_is_wide(t))
+    {
+        const char *s = z ? z : t;
+        float P = height * 0.87f;
+        int mw = (int)ceilf(ngb_zh_text(NULL, 0, 0, s, P, 1.0f, 0, 0)) + 4, mh = (int)ceilf(height * 1.3f) + 4;
+        uint8_t *m = calloc((size_t)mw * mh, 1);
+        if (!m)
+            return;
+        ngb_zh_text(m, mw, mh, s, P, 1.0f, 0, height * 0.78f);
+        for (int yy = 0; yy < mh; yy++)
+            for (int xx = 0; xx < mw; xx++)
+                blend(x + xx + 1, y + yy + 2, 0, m[yy * mw + xx]);
+        for (int yy = 0; yy < mh; yy++)
+            for (int xx = 0; xx < mw; xx++)
+                blend(x + xx, y + yy, color, m[yy * mw + xx]);
+        free(m);
+        return;
+    }
     for (; *t; t++)
     {
         unsigned ch = (unsigned char)*t;

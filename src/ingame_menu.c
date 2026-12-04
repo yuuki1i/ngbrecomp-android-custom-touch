@@ -32,8 +32,9 @@
 #include "input/xinput_xbox.h"
 #include "usb/usb_gamepad.h"
 #include "apu/apu.h"
+#include "hurricane_zh.h"   /* Hurricane x2.1: the text in Chinese */
 
-enum { KEY_UP = 1, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_OK, KEY_BACK, KEY_CLEAR, KEY_TAB_LEFT, KEY_TAB_RIGHT };
+enum { KEY_UP = 1, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_OK, KEY_BACK, KEY_CLEAR };
 
 /* The settings the game runs with; what the menu starts from. */
 static NgbSettings s_running;
@@ -41,10 +42,8 @@ static bool s_have_running;
 
 static volatile int s_want;              /* open at the next frame */
 static bool s_open;
-static volatile int s_touch_editor_request;
-static NgbSettings s_cfg, s_original;
+static NgbSettings s_cfg;
 static int s_sel;
-static int s_original_values[9][24];
 static bool s_quit_armed;
 static bool s_wait_release;              /* pad blocked until let go */
 
@@ -52,23 +51,9 @@ static bool s_wait_release;              /* pad blocked until let go */
 static volatile int s_keys[32];
 static volatile unsigned s_khead, s_ktail;
 
-#define ROW_TOUCH  1000
-#define ROW_RESUME 1001
-#define ROW_QUIT   1002
-#define ROW_RESET  1003
-#define NROWS      1004
-
-extern int ngb_menu_tab_count(void);
-extern const char *ngb_menu_tab_name(int tab);
-extern int ngb_menu_tab_row_count(int tab);
-extern int ngb_menu_tab_row(int tab, int index);
-extern const char *ngb_menu_row_label(int row);
-extern const char *ngb_menu_row_help(int row);
-extern int ngb_menu_row_get(int row);
-extern void ngb_menu_row_value(int row, char *out, size_t n);
-extern void ngb_menu_row_change(int row, int dir);
-extern void ngb_menu_row_set(int row, int value);
-extern void ngb_menu_row_activate(int row);
+#define ROW_RESUME NGB_SETTINGS_ITEMS
+#define ROW_QUIT   (NGB_SETTINGS_ITEMS + 1)
+#define NROWS      (NGB_SETTINGS_ITEMS + 2)
 
 /* The picture's shape, now: the game's own mode (src/pc_menu.c), the
  * presenter's and the window's -- the window takes the nearest size of the
@@ -101,21 +86,6 @@ void ngb_aspect_follow_window(void)
     nv2a_present_set_aspect(a);
 }
 
-static bool tab_shown(void);
-
-int ngb_menu_touch_blocked(void)
-{
-    /* While either settings surface is visible, leave finger events in the
-     * SDL queue for ingame_menu.c to translate into menu mouse clicks.
-     * touch_watch() must not consume them as gameplay input. */
-    return __atomic_load_n(&s_open, __ATOMIC_ACQUIRE) || tab_shown();
-}
-
-void ngb_menu_request_touch_editor(void)
-{
-    __atomic_store_n(&s_touch_editor_request, 1, __ATOMIC_RELEASE);
-}
-
 void ngb_menu_set_running(const NgbSettings *s)
 {
     s_running = *s;
@@ -136,7 +106,7 @@ void ngb_menu_set_running(const NgbSettings *s)
  * audio (0 off, 1 the HRTF filters, 2 clear, their levels only; #30, #86), 24 the HUD (src/hud.c, #80), 25 the audio
  * output (0 auto, 1 stereo, 2 5.1; src/audio), 26-28 the main menu's MISSIONS, ARCADE NINJA GAIDEN and
  * MOVIE THEATER unlocked (src/cheats.c, saved), 29 Lower Detail Under Load (src/d3d/d3d.c), 30 the render thread
- * (src/d3d/hle.cpp, the Multithreaded Renderer), 31 Intercept (src/intercept.c), 32 all weapons (a cheat), 33 Essence-Only Charging (src/ut_charge.c), 34 Skip Any Cutscene (src/cutscene_skip.c), 35 unused (the GPU driver was, #151), 36 Responsive Menus (src/responsive.c), 37 all armlets, 38 all technique scrolls and 39 one hit kill (cheats), 41 HUD Style (#121), 42 HUD Aspect, 43 Talisman of Rebirth, 44 Bow Crosshair, 45 Frame Interpolation (src/d3d/gpu/threaded.cpp), 47 Shuriken Icon (src/hud.c). A change applies at once (8, 9 and 25 at the next start, 30 after a restart) and is saved, the
+ * (src/d3d/hle.cpp, the Multithreaded Renderer), 31 unused (upstream's Intercept, #109, left out: x2.1 has its own), 32 all weapons (a cheat), 33 Essence-Only Charging (src/ut_charge.c), 34 Skip Any Cutscene (src/cutscene_skip.c), 35 unused (the GPU driver was, #151), 36 Responsive Menus (src/responsive.c), 37 all armlets, 38 all technique scrolls and 39 one hit kill (cheats), 41 HUD Style (#121), 42 HUD Aspect, 43, 44 unused (x2.1 has its own talisman switch and bow crosshair), 45 Frame Interpolation (src/d3d/gpu/threaded.cpp), 47 Shuriken Icon (src/hud.c), 48 the touch layout, 49 Touch Opacity and 50 the touch controls hidden when idle (src/touch_pad.c). A change applies at once (8, 9 and 25 at the next start, 30 after a restart) and is saved, the
  * cheats' not. */
 int ngb_cheat(int which);
 void ngb_cheat_set(int which, int on);
@@ -164,8 +134,59 @@ int ngb_glow_step(int v, int step)
     return v == 3 ? 2 : 3;
 }
 
+/* A setting's value in s, by the numbers ngb_pc_setting has (those kept in settings.ini) */
+static int setting_of(const NgbSettings *s, int which)
+{
+    switch (which) {
+    case 0:  return s->scale;
+    case 1:  return s->anisotropy;
+    case 2:  return s->shadow_scale;
+    case 3:  return s->fullscreen;
+    case 4:  return s->vsync;
+    case 6: {                                  /* the window size: aspect * 8 + its index */
+        int i = ngb_settings_size_index(s);
+        return s->aspect * 8 + (i < 0 ? 0 : i);
+    }
+    case 7:  return s->aspect;
+    case 8:  return s->skip_intro;
+    case 9:  return s->show_launcher;
+    case 10: return s->msaa;
+    case 18: return s->smooth_glow;
+    case 19: return s->quick_menu_freeze;
+    case 20: return s->quick_menu_scale;
+    case 23: return s->positional_audio;
+    case 24: return s->show_hud;
+    case 41: return s->hud_style;
+    case 42: return s->hud_aspect;
+    case 43: return 1;   /* Hurricane: upstream's Talisman of Rebirth not taken -- x2.1 switches it itself */
+    case 44: return 0;   /* Hurricane: upstream's Bow Crosshair not taken -- x2.1 has its own (画面设置) */
+    case 45: return s->frame_interp;
+    case 46: return s->cheats_unlocked;
+    case 47: return s->shuriken_icon;
+    case 51: return s->fov;
+    case 52: return s->boss_names;
+    case 53: return s->menu_aspect;
+    case 48: return s->touch_layout;
+    case 49: return ngb_touch_opacity_value(s->touch_opacity);
+    case 50: return s->touch_autohide;
+    case 29: return s->detail_under_load;
+    case 30: return s->render_thread;
+    case 33: return s->essence_charging;
+    case 34: return s->skip_cutscenes;
+    case 36: return s->responsive_menus;
+    case 25: return s->audio_output;
+    default: return s->show_fps;
+    }
+}
+
+int ngb_volume(int k);                 /* src/pause_tab.c: the game's own volumes, settings 60-62 */
+int ngb_volume_default(int k);
+void ngb_volume_set(int k, int v);
+
 int ngb_pc_setting(int which)
 {
+    if (which >= 60 && which <= 62)
+        return ngb_volume(which - 60);
     if (which >= 11 && which <= 13)
         return ngb_cheat(which - 11);
     if (which == 15)
@@ -186,46 +207,41 @@ int ngb_pc_setting(int which)
         ngb_settings_load(&s_running);
         s_have_running = true;
     }
-    switch (which) {
-    case 0:  return s_running.scale;
-    case 1:  return s_running.anisotropy;
-    case 2:  return s_running.shadow_scale;
-    case 3:  return s_running.fullscreen;
-    case 4:  return s_running.vsync;
-    case 6: {                                  /* the window size: aspect * 8 + its index */
-        int i = ngb_settings_size_index(&s_running);
-        return s_running.aspect * 8 + (i < 0 ? 0 : i);
-    }
-    case 7:  return s_running.aspect;
-    case 8:  return s_running.skip_intro;
-    case 9:  return s_running.show_launcher;
-    case 10: return s_running.msaa;
-    case 18: return s_running.smooth_glow;
-    case 19: return s_running.quick_menu_freeze;
-    case 20: return s_running.quick_menu_scale;
-    case 23: return s_running.positional_audio;
-    case 24: return s_running.show_hud;
-    case 41: return s_running.hud_style;
-    case 42: return s_running.hud_aspect;
-    case 43: return s_running.talisman;
-    case 44: return s_running.bow_crosshair;
-    case 45: return s_running.frame_interp;
-    case 46: return s_running.cheats_unlocked;
-    case 47: return s_running.shuriken_icon;
-    case 48: return s_running.touch_layout;
-    case 29: return s_running.detail_under_load;
-    case 30: return s_running.render_thread;
-    case 31: return s_running.intercept;
-    case 33: return s_running.essence_charging;
-    case 34: return s_running.skip_cutscenes;
-    case 36: return s_running.responsive_menus;
-    case 25: return s_running.audio_output;
-    default: return s_running.show_fps;
-    }
+    return setting_of(&s_running, which);
+}
+
+void ngb_pc_set_setting(int which, int value);
+
+/* Default Settings (the menus' rows): a setting as a first start has it; the cheats and unlocks off, the volumes the
+ * game's own 60 */
+int ngb_pc_setting_default(int which)
+{
+    if (which >= 60 && which <= 62)
+        return ngb_volume_default(which - 60);
+    if ((which >= 11 && which <= 17) || which == 21 || which == 22 || (which >= 26 && which <= 28) || which == 32 ||
+        (which >= 37 && which <= 39))
+        return 0;
+    NgbSettings d;
+    ngb_settings_defaults(&d);
+    return setting_of(&d, which);
+}
+
+/* Lock Cheats (Cheats' row): every cheat and unlock off, and the cheats hidden again until "Do you want to use
+ * cheats?" is answered Yes */
+void ngb_cheats_lock(void)
+{
+    static const int all[] = { 11, 12, 13, 14, 15, 16, 21, 22, 26, 27, 28, 32, 37, 38, 39 };
+    for (size_t i = 0; i < sizeof all / sizeof all[0]; i++)
+        ngb_pc_set_setting(all[i], 0);
+    ngb_pc_set_setting(46, 0);
 }
 
 void ngb_pc_set_setting(int which, int value)
 {
+    if (which >= 60 && which <= 62) {
+        ngb_volume_set(which - 60, value);
+        return;
+    }
     if ((which >= 11 && which <= 13) || which == 15 || which == 21 || which == 22 || which == 32 || which == 37 ||
         which == 38 || which == 39) {
         ngb_cheat_set(which == 32 ? 6 : which >= 37 ? which - 30 : which == 15 ? 3 : which >= 21 ? which - 17 :
@@ -262,10 +278,14 @@ void ngb_pc_set_setting(int which, int value)
     case 45: s_running.frame_interp = value < 0 ? 0 : value > 3 ? 3 : value; break;   /* at the next frame (src/d3d/hle.cpp) */
     case 46: s_running.cheats_unlocked = !!value; break;
     case 47: s_running.shuriken_icon = !!value; break;
+    case 51: s_running.fov = value == 0 || (value >= 55 && value <= 100) ? value : 0; break;
+    case 52: s_running.boss_names = value < 0 || value > 2 ? 0 : value; break;
+    case 53: s_running.menu_aspect = !!value; break;
     case 48: s_running.touch_layout = value == 1; break;   /* (src/touch_pad.c's switch) */
+    case 49: s_running.touch_opacity = ngb_touch_opacity_value(value); break;   /* (src/touch_pad.c, at once) */
+    case 50: s_running.touch_autohide = value == 1; break;   /* (src/touch_pad.c's hide button) */
     case 29: s_running.detail_under_load = !!value; break;
     case 30: s_running.render_thread = !!value; break;   /* at the next start */
-    case 31: s_running.intercept = value < 0 ? 0 : value > 2 ? 2 : value; break;
     case 33: s_running.essence_charging = !!value; break;
     case 34: s_running.skip_cutscenes = !!value; break;
     case 36: s_running.responsive_menus = !!value; break;
@@ -287,6 +307,15 @@ void ngb_pc_set_setting(int which, int value)
     }
     if (which <= 2 || which == 10)
         nv2a_set_quality(s_running.scale, s_running.anisotropy, s_running.shadow_scale, s_running.msaa);
+    if (!getenv("NGB_NO_SETTINGS"))
+        ngb_settings_save(&s_running);
+}
+
+/* The in-game OPTIONS' text language, kept for the next start (src/cheats.c, #318). */
+void ngb_text_language_chosen(int japanese)
+{
+    ngb_pc_setting(0);
+    s_running.text_language = japanese ? 2 : 1;
     if (!getenv("NGB_NO_SETTINGS"))
         ngb_settings_save(&s_running);
 }
@@ -336,8 +365,6 @@ static int pop_key(void)
 #define MOUSE_MOVE  0x10000000
 #define MOUSE_CLICK 0x20000000
 #define MOUSE_WHEEL 0x40000000   /* low bit: 1 up, 0 down */
-#define MOUSE_UP    0x08000000
-#define MOUSE_DRAG  0x04000000
 
 static void push_mouse(int kind, const SDL_Event *ev, int x, int y)
 {
@@ -417,16 +444,14 @@ static int tab_pop(void)
 static uint32_t pad_bits(void);
 static uint32_t s_tab_prev, s_tab_rbit;
 
-/* Android users need an immediate way into the Recomp overlay.
- * Back+Start (the virtual Back and Start controls) and F1 are enabled by
- * default; NGB_F1_MENU=0 disables the shortcut for users who prefer the
- * game's own menus. */
+/* F1 (and Back+Start) no longer open the settings menu: it is reached from the
+ * game's own menus (RECOMP SETTINGS, the pause menu's Settings tab).
+ * NGB_F1_MENU=1 brings the keys back. */
 static int f1_menu(void)
 {
     static int on = -1;
     if (on < 0) {
-        const char *v = getenv("NGB_F1_MENU");
-        on = !(v && v[0] == '0');
+        on = getenv("NGB_F1_MENU") != NULL;   /* (and Start under Back the host's: src/bindings.c) */
     }
     return on;
 }
@@ -436,21 +461,12 @@ static uint64_t s_tab_rat;
  * Enter) gives its page the pad, B (Esc) gives it back; while the page has
  * it the game sees no pad, and the key for the page (KEY_UP .. KEY_BACK, the
  * back already acted on) is returned. */
-/* The page keeps the pad after a back it acted on itself (src/pause_tab.c: B on Cheats' Unlocks page
- * goes back to Cheats, not out of the page). */
-void ngb_pause_tab_hold(void)
-{
-    s_tab_focus = 1;
-    s_wait_release = false;
-}
-
 int ngb_pause_tab_key(int *focus)
 {
     static const struct { uint32_t bit; int key; } map[] = {
         { XBOX_GAMEPAD_DPAD_UP, KEY_UP }, { XBOX_GAMEPAD_DPAD_DOWN, KEY_DOWN },
         { XBOX_GAMEPAD_DPAD_LEFT, KEY_LEFT }, { XBOX_GAMEPAD_DPAD_RIGHT, KEY_RIGHT },
-        { 1u << 16, KEY_OK }, { 1u << 17, KEY_BACK },
-        { 1u << 18, KEY_TAB_LEFT }, { 1u << 19, KEY_TAB_RIGHT }, { XBOX_GAMEPAD_START, KEY_BACK }, { 1u << 20, KEY_CLEAR },
+        { 1u << 16, KEY_OK }, { 1u << 17, KEY_BACK }, { XBOX_GAMEPAD_START, KEY_BACK }, { 1u << 20, KEY_CLEAR },
     };
     uint64_t now = mono_ms();
     {
@@ -759,7 +775,8 @@ static void restart_program(void)
  * menu is up (src/main_menu.c says so), for 60 s at most. */
 static volatile int s_main_menu_seen;
 static volatile uint64_t s_title_at;
-void ngb_main_menu_seen(void) { s_main_menu_seen = 1; }
+static volatile int s_title_left;   /* the main menu up since the title's prompt (ngb_title_recent) */
+void ngb_main_menu_seen(void) { s_main_menu_seen = 1; s_title_left = 1; }
 void ngb_title_seen(void)
 {
     extern void ngb_boot_over(void);   /* src/pc_menu.c */
@@ -767,6 +784,24 @@ void ngb_title_seen(void)
     if (!s_title_at && getenv("NGB_MENU_LOG"))
         fprintf(stderr, "[MENU] title up\n");
     s_title_at = mono_ms();
+    s_title_left = 0;
+}
+
+/* The title's PRESS START BUTTON drawn in the last 1.5 s (Menus and Screens leaves the title as it is: src/pc_menu.c) */
+int ngb_title_recent(void)
+{
+    uint64_t at = s_title_at;
+    return at && !s_title_left && mono_ms() - at < 1500;
+}
+
+/* Game Over's words drawn (src/pause_tab.c): its screen in the menus' box with Menus and Screens Corrected, from its
+ * first frame -- before the game stops drawing the 3D it was taken for play, and stretched (src/d3d/vk/backend.cpp) */
+static volatile uint64_t s_gameover_at;
+void ngb_gameover_seen(void) { s_gameover_at = mono_ms(); }
+int ngb_gameover_recent(void)
+{
+    uint64_t at = s_gameover_at;
+    return at && mono_ms() - at < 300;
 }
 
 /* Holds Start+Back for the reset; the title not up 8 s on, the program starts again. */
@@ -833,6 +868,7 @@ static void to_menu_tick(void)
 int ngb_menu_up(void);                              /* src/menu_mouse.c */
 int ngb_menu_up_controls(void);   /* src/menu_mouse.c: by the frames (#218) */
 int ngb_pause_tab_hit(float x, float y, int *zone); /* src/pause_tab.c */
+int ngb_scroll_mark_hit(float x, float y);          /* src/pause_tab.c: -1 the up mark, 1 the down one, 0 neither */
 int ngb_pause_exit_hit(float x, float y);
 int ngb_pause_tab_page(void);
 int ngb_confirm_hit(float x, float y);
@@ -1091,8 +1127,12 @@ static void hover_tick(void)
                     target_group, target_kind, row, idx, cnt);
         lrow = row;
         lidx = idx;
-        int first = 0, rows = ngb_engine_rows(&first);
+        int first = 0, rows = ngb_engine_rows(&first), shown_first = 0, shown = ngb_pc_menu_scrolled(&shown_first);
         row -= first;
+        if (shown) {                                   /* (a page scrolled: its rows shown are the items) */
+            row -= shown_first;
+            rows = shown;
+        }
         if (row >= 0 && cnt >= 2 && cnt == rows && row < cnt) {
             if (row == idx) {
                 if (confirm)
@@ -1177,11 +1217,10 @@ static void game_point(Uint32 window_id, int x, int y, float *gx, float *gy)
          * ngb_2d_stretched), else narrowed about the middle on a wider screen (ngb_hud_shape) */
         extern float ngb_hud_shape(void);
         extern int ngb_2d_stretched(void);
+        extern void ngb_menu_box(float *kx, float *ky);
         float k = ngb_hud_shape(), ky = 1.0f;
-        if (ngb_2d_stretched()) {   /* kept 16:9: narrowed on a wider screen, shortened on a narrower */
-            ky = 0.75f / k < 1.0f ? 0.75f / k : 1.0f;
-            k = k * 4.0f / 3.0f < 1.0f ? k * 4.0f / 3.0f : 1.0f;
-        }
+        if (ngb_2d_stretched())     /* kept 16:9 (or 4:3, Menus and Screens): narrowed or shortened to it */
+            ngb_menu_box(&k, &ky);
         if (*gx >= 0 && k > 0)
             *gx = 360.0f + (*gx - 360.0f) / k;
         *gy = ph > 0 ? (dy - py0) * 480.0f / ph : -1;
@@ -1271,6 +1310,8 @@ static bool tab_item_at(float x, float y)
 
 /* Main thread: the mouse while the game is in one of its menus. True when
  * the event was used. */
+static int s_take_pending;   /* a KEY_OK pushed to give the page the pad, not taken yet (main thread) */
+static uint64_t s_take_at;   /* when: not taken in 400 ms (B, Esc, the menu closed, the queue emptied) it is over */
 static bool game_mouse(const SDL_Event *ev)
 {
     static int hover = -1;
@@ -1288,14 +1329,27 @@ static bool game_mouse(const SDL_Event *ev)
     }
     if (s_open || !ngb_menu_up_controls())   /* (by the frames, as the keys and pad: #218) */
         return false;
+    if (s_take_pending && (s_tab_focus || !tab_shown() || mono_ms() - s_take_at > 400))
+        s_take_pending = 0;               /* (the page has the pad now, or is gone) */
     if (tab_shown()) {                    /* the pause menu's Options page */
         float gx, gy;
         int zone, row = -1;
         if (ev->type == SDL_MOUSEMOTION) {
             game_point(ev->motion.windowID, ev->motion.x, ev->motion.y, &gx, &gy);
             row = tab_hit(gx, gy, &zone);
-            if (row >= 0 && s_tab_focus && row != hover)
+            if (row >= 0 && s_tab_focus && row != hover && row != 100 && row != 101)   /* (an arrow plate: clicked only) */
                 tab_push(TAB_ROW | row);
+            else if (row >= 0 && !s_tab_focus && row != hover && (row < 64 || row >= 128) && ngb_pause_tab_page() <= 1) {
+                /* a row of the page (not the strip's, nor an arrow plate) before the page has the pad: it takes it
+                 * and goes to the row, as a click does without choosing it. Once until it has (s_take_pending):
+                 * the pad's taken a frame later, and a second A in the meantime would choose the row. */
+                if (!s_take_pending) {
+                    s_take_pending = 1;
+                    s_take_at = mono_ms();
+                    tab_push(KEY_OK);
+                }
+                tab_push(TAB_ROW | row);
+            }
             hover = row;
             s_mx = (int)gx;                       /* the tabs, for hover_tick */
             s_my = (int)gy;
@@ -1324,23 +1378,29 @@ static bool game_mouse(const SDL_Event *ev)
         if (ev->type == SDL_MOUSEBUTTONDOWN) {
             game_point(ev->button.windowID, ev->button.x, ev->button.y, &gx, &gy);
             row = tab_hit(gx, gy, &zone);
+            if (mouse_log())
+                fprintf(stderr, "[MOUSE] pause page %d: %.0f,%.0f -> row %d zone %d\n", ngb_pause_tab_page(), gx, gy, row, zone);
             if (ev->button.button == SDL_BUTTON_LEFT && row >= 0 && ngb_pause_tab_page() == 2) {
                 tab_push(TAB_ROW | row);  /* the box's Yes or No: chosen */
                 tab_push(KEY_OK);
                 return true;
             }
             if (ev->button.button == SDL_BUTTON_LEFT && row >= 0) {
-                if (!s_tab_focus)
-                    tab_push(KEY_OK);     /* takes the pad, then the row */
+                if (!s_tab_focus && !s_take_pending)
+                    tab_push(KEY_OK);     /* takes the pad, then the row (not twice: a hover's on its way) */
+                s_take_pending = !s_tab_focus;
+                s_take_at = mono_ms();
                 tab_push(TAB_ROW | row);
                 /* and does it: Exit's rows chosen; a setting's value back on its "<" half,
                  * else on (a category in the strip is only gone to) */
-                if (ngb_pause_tab_page() == 1)
+                if (row == 100 || row == 101)
+                    ;                             /* an arrow plate: the row past those shown */
+                else if (ngb_pause_tab_page() == 1)
                     tab_push(KEY_OK);
                 else if (row >= 128 && (row - 128) % 4 < 3)
                     tab_push(KEY_OK);             /* Controls' cell: waits for its new key */
-                else if (row < 64)
-                    tab_push(zone < 0 ? KEY_LEFT : KEY_RIGHT);
+                else if (row < 64)               /* (on the name: A, as Right on a value; a page's actions A only) */
+                    tab_push(zone < 0 ? KEY_LEFT : zone > 0 ? KEY_RIGHT : KEY_OK);
                 return true;
             }
             if (ev->button.button == SDL_BUTTON_RIGHT && s_tab_focus) {
@@ -1374,6 +1434,11 @@ static bool game_mouse(const SDL_Event *ev)
         if (ev->button.button == SDL_BUTTON_LEFT) {
             float gx, gy;
             game_point(ev->button.windowID, ev->button.x, ev->button.y, &gx, &gy);
+            int mark = ngb_scroll_mark_hit(gx, gy);      /* RECOMP SETTINGS' scroll marks: a row up or down */
+            if (mark) {
+                pulse_push(mark < 0 ? XBOX_GAMEPAD_DPAD_UP : XBOX_GAMEPAD_DPAD_DOWN);
+                return true;
+            }
             s_mx = (int)gx;
             s_my = (int)gy;
             s_click_seq++;                         /* hover_tick: go there, A */
@@ -1422,64 +1487,10 @@ void nv2a_window_event_hook(const void *sdl_event)
         if (ngb_bind_event(ev))
             return;
     }
-    /*
-     * Android delivers touchscreen input as SDL finger events. Convert the
-     * primary finger to ordinary mouse events so the existing menu hit-test,
-     * scrolling and click handling are shared with desktop. SDL's optional
-     * touch-to-mouse synthesis is ignored below to prevent double activation.
-     */
-    static SDL_FingerID menu_finger = (SDL_FingerID)-1;
-    if (ev->type == SDL_FINGERDOWN || ev->type == SDL_FINGERMOTION ||
-        ev->type == SDL_FINGERUP) {
-        if (ev->type == SDL_FINGERDOWN) {
-            if (menu_finger != (SDL_FingerID)-1) return;
-            menu_finger = ev->tfinger.fingerId;
-        } else if (ev->tfinger.fingerId != menu_finger) {
-            return;
-        }
-        SDL_Window *tw = SDL_GetWindowFromID(ev->tfinger.windowID);
-        /* SDL_FingerEvent coordinates are normalized in the window's
-         * logical coordinate space. game_point() performs the logical-to-
-         * drawable DPI conversion itself; using drawable dimensions here
-         * would scale touch coordinates twice on high-DPI Android screens. */
-        int tw_w = 1, tw_h = 1;
-        if (tw) SDL_GetWindowSize(tw, &tw_w, &tw_h);
-        SDL_Event mouse;
-        SDL_zero(mouse);
-        if (ev->type == SDL_FINGERDOWN || ev->type == SDL_FINGERUP) {
-            mouse.type = ev->type == SDL_FINGERDOWN ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP;
-            mouse.button.windowID = ev->tfinger.windowID;
-            mouse.button.which = SDL_TOUCH_MOUSEID;
-            mouse.button.button = SDL_BUTTON_LEFT;
-            mouse.button.state = ev->type == SDL_FINGERDOWN ? SDL_PRESSED : SDL_RELEASED;
-            mouse.button.x = (int)(ev->tfinger.x * tw_w);
-            mouse.button.y = (int)(ev->tfinger.y * tw_h);
-        } else {
-            mouse.type = SDL_MOUSEMOTION;
-            mouse.motion.windowID = ev->tfinger.windowID;
-            mouse.motion.which = SDL_TOUCH_MOUSEID;
-            mouse.motion.state = SDL_BUTTON_LMASK;
-            mouse.motion.x = (int)(ev->tfinger.x * tw_w);
-            mouse.motion.y = (int)(ev->tfinger.y * tw_h);
-        }
-        if (ev->type == SDL_FINGERUP) menu_finger = (SDL_FingerID)-1;
-        nv2a_window_event_hook(&mouse);
-        return;
-    }
-    /* SDL may also synthesize mouse events for fingers. We already route the
-     * original finger above, so discard these duplicates. */
-    if ((ev->type == SDL_MOUSEMOTION && ev->motion.which == SDL_TOUCH_MOUSEID) ||
-        ((ev->type == SDL_MOUSEBUTTONDOWN || ev->type == SDL_MOUSEBUTTONUP) &&
-         ev->button.which == SDL_TOUCH_MOUSEID))
-        return;
-
-    /* Physical mouse input must not steal focus from an active controller;
-     * touchscreen input is explicitly tagged SDL_TOUCH_MOUSEID and bypasses
-     * this desktop-only device arbitration. */
-    if (!xbox_InputKeyboardActive() &&
-        ((ev->type == SDL_MOUSEMOTION && ev->motion.which != SDL_TOUCH_MOUSEID) ||
-         (ev->type == SDL_MOUSEBUTTONDOWN && ev->button.which != SDL_TOUCH_MOUSEID) ||
-         ev->type == SDL_MOUSEWHEEL))
+    /* With the controller in use (touched last) the mouse leaves the menus
+     * alone; moving it makes it the device in use again. */
+    if ((ev->type == SDL_MOUSEMOTION || ev->type == SDL_MOUSEBUTTONDOWN ||
+         ev->type == SDL_MOUSEWHEEL) && !xbox_InputKeyboardActive())
         return;
     {
         extern int ngb_mouse_settling(void);   /* src/keyboard.c: the capture just changed */
@@ -1487,11 +1498,7 @@ void nv2a_window_event_hook(const void *sdl_event)
             return;
     }
     if (s_open && ev->type == SDL_MOUSEMOTION) {
-        push_mouse((ev->motion.state & SDL_BUTTON_LMASK) ? MOUSE_DRAG : MOUSE_MOVE, ev, ev->motion.x, ev->motion.y);
-        return;
-    }
-    if (s_open && ev->type == SDL_MOUSEBUTTONUP && ev->button.button == SDL_BUTTON_LEFT) {
-        push_mouse(MOUSE_UP, ev, ev->button.x, ev->button.y);
+        push_mouse(MOUSE_MOVE, ev, ev->motion.x, ev->motion.y);
         return;
     }
     if (s_open && ev->type == SDL_MOUSEBUTTONDOWN && ev->button.button == SDL_BUTTON_LEFT) {
@@ -1503,7 +1510,8 @@ void nv2a_window_event_hook(const void *sdl_event)
         return;
     }
     if (s_open && ev->type == SDL_MOUSEWHEEL) {
-        if (wheel_dir(ev)) push_key(MOUSE_WHEEL | (wheel_dir(ev) > 0 ? 1 : 0));
+        if (wheel_dir(ev))
+            push_key(wheel_dir(ev) > 0 ? KEY_UP : KEY_DOWN);
         return;
     }
     if (game_mouse(ev))
@@ -1591,13 +1599,7 @@ static const char *s_test_keys;
 static int row_y(int row);
 static float s_k, s_ox, s_oy;
 static int s_w, s_h;
-/* Scroll state is owned by the renderer thread. Values are logical menu pixels. */
-static float s_list_scroll, s_list_velocity;
-static float s_drag_last_y;
-static bool s_list_dragging, s_click_pending;
-static float s_down_x, s_down_y;
-static int s_cat, s_cat_focus;
-static uint64_t s_scroll_tick;
+
 static void menu_test_poll(void)
 {
     static int state = -1;
@@ -1709,9 +1711,9 @@ static int pad_key(void)
 
 /* ---------- drawing (0xAARRGGBB, software) ---------- */
 
-#define LH 540
-#define ROW_Y0 156
-#define ROW_H  36
+#define LH 740
+#define ROW_Y0 124
+#define ROW_H  42
 
 static uint32_t *s_px;
 
@@ -1743,8 +1745,15 @@ static void fill(float x, float y, float w, float h, uint32_t rgb, int a)
             blend(&s_px[(size_t)yy * s_w + xx], rgb, a);
 }
 
+/* Hurricane x2.1: Chinese in the embedded font, its ideographs a little taller than the capitals here */
+#define ZH_PX 0.87f
+#define ZH_BASE 0.78f
+
 static float text_width(const char *t, float size)
 {
+    const char *z = ngb_zh(t);
+    if (z)
+        return ngb_zh_text(NULL, 0, 0, z, size * ZH_PX, 1.0f, 0, 0);
     float w = 0;
     for (; *t; t++) {
         int c = (unsigned char)*t;
@@ -1763,6 +1772,25 @@ static void text(const char *t, float x, float y, float size, uint32_t rgb,
     if (align == 2) x -= text_width(t, size);
     float scale = size * s_k / LAUNCHER_FONT_H_PX;   /* window px per glyph px */
     float px0 = s_ox + x * s_k, py0 = s_oy + y * s_k;
+    const char *z = ngb_zh(t);
+    if (z) {
+        float P = size * ZH_PX * s_k;
+        int mw = (int)ceilf(ngb_zh_text(NULL, 0, 0, z, P, 1.0f, 0, 0)) + 4, mh = (int)ceilf(size * s_k * 1.3f) + 4;
+        uint8_t *m = calloc((size_t)mw * mh, 1);
+        if (!m)
+            return;
+        float fx = px0 - floorf(px0), fy = py0 - floorf(py0);
+        ngb_zh_text(m, mw, mh, z, P, 1.0f, fx, fy + size * s_k * ZH_BASE);
+        int X0 = (int)floorf(px0), Y0 = (int)floorf(py0);
+        for (int yy = 0; yy < mh; yy++)
+            for (int xx = 0; xx < mw; xx++) {
+                int X = X0 + xx, Y = Y0 + yy;
+                if (m[yy * mw + xx] && X >= 0 && Y >= 0 && X < s_w && Y < s_h)
+                    blend(&s_px[(size_t)Y * s_w + X], rgb, m[yy * mw + xx] * alpha / 255);
+            }
+        free(m);
+        return;
+    }
     for (; *t; t++) {
         int c = (unsigned char)*t;
         if (c < 32 || c > 126) c = '?';
@@ -1800,173 +1828,76 @@ static int row_y(int row)
     return ROW_Y0 + row * ROW_H + (row >= ROW_RESUME ? 16 : 0);
 }
 
-#define LIST_TOP (ROW_Y0 - 6)
-#define LIST_BOTTOM 390
-#define LIST_VIEW_H (LIST_BOTTOM - LIST_TOP)
-static int category_count(void) { return ngb_menu_tab_row_count(s_cat); }
-static int category_row(int i) { return ngb_menu_tab_row(s_cat, i); }
-static int selected_index(void) { for(int i=0;i<category_count();i++) if(category_row(i)==s_sel) return i; return 0; }
-static void choose_category(int c) { int n=ngb_menu_tab_count(); if(c<0)c=n-1; if(c>=n)c=0; s_cat=c; s_cat_focus=0; s_sel=category_row(0); s_list_scroll=s_list_velocity=0; }
-#define LIST_CONTENT_H (category_count() * ROW_H + 12)
-#define LIST_MAX_SCROLL (LIST_CONTENT_H > LIST_VIEW_H ? LIST_CONTENT_H - LIST_VIEW_H : 0)
-
-static void list_scroll_step(void)
-{
-    uint64_t now = mono_ms();
-    if (!s_scroll_tick) { s_scroll_tick = now; return; }
-    float dt = (float)(now - s_scroll_tick) / 16.6667f;
-    s_scroll_tick = now;
-    if (dt > 3.0f) dt = 3.0f;
-    if (s_list_dragging) return;
-    if (fabsf(s_list_velocity) > 0.02f) {
-        s_list_scroll += s_list_velocity * dt;
-        s_list_velocity *= powf(0.91f, dt);
-    } else s_list_velocity = 0;
-    if (s_list_scroll < 0) { s_list_scroll = 0; s_list_velocity = 0; }
-    if (s_list_scroll > LIST_MAX_SCROLL) { s_list_scroll = LIST_MAX_SCROLL; s_list_velocity = 0; }
-}
-
 /* The row under a point in logical units, or -1; *zone: -1 the "<",
  * +1 the ">", 0 elsewhere on the row. */
 static int row_hit(float lx, float ly, int *zone)
 {
     *zone = 0;
-    if (ly >= 78 && ly < 114 && lx >= 24 && lx < 934) {
-        int tab = (int)((lx - 24) / (910.0f / ngb_menu_tab_count()));
-        return tab < ngb_menu_tab_count() ? -100 - tab : -1;
-    }
-    if (ly >= 444 && ly < 496) {
-        if (lx >= 24 && lx < 210) return ROW_RESET;
-        if (lx >= 365 && lx < 595) return ROW_RESUME;
-        if (lx >= 742 && lx < 934) return ROW_QUIT;
-    }
-    if (lx < 24 || lx >= 666 || ly < LIST_TOP || ly >= LIST_BOTTOM) return -1;
-    for (int i = 0; i < category_count(); i++) {
-        int y = ROW_Y0 + i * ROW_H - (int)lroundf(s_list_scroll);
-        if (ly >= y + 2 && ly < y + ROW_H - 4) {
-            if (lx >= 560) *zone = 1;
-            else if (lx >= 500) *zone = -1;
-            return category_row(i);
-        }
+    for (int row = 0; row < NROWS; row++) {
+        int y = row_y(row);
+        if (ly < y + 2 || ly >= y + ROW_H - 4)
+            continue;
+        if (row >= ROW_RESUME)
+            return lx >= LW / 2 - 150 && lx < LW / 2 + 150 ? row : -1;
+        if (lx < 60 || lx >= LW - 60)
+            return -1;
+        if (lx >= 530 && lx < 610) *zone = -1;
+        if (lx >= LW - 130) *zone = 1;
+        return row;
     }
     return -1;
 }
 
-static void text_wrapped(const char *src, float x, float y, float maxw, float size,
-                         uint32_t rgb, int alpha, float line_h)
-{
-    char line[160]; size_t used = 0;
-    const char *p = src;
-    while (*p) {
-        while (*p == ' ') p++;
-        const char *q = p; while (*q && *q != ' ') q++;
-        size_t word = (size_t)(q - p);
-        if (!word) break;
-        char wordbuf[160];
-        size_t wn = word < sizeof wordbuf - 1 ? word : sizeof wordbuf - 1;
-        memcpy(wordbuf, p, wn); wordbuf[wn] = 0;
-        if (used && text_width(line, size) + size * 0.42f + text_width(wordbuf, size) > maxw) {
-            line[used] = 0; text(line, x, y, size, rgb, alpha, 0); y += line_h; used = 0;
-        }
-        if (used && used + 1 < sizeof line) line[used++] = ' ';
-        if (word > sizeof line - used - 1) word = sizeof line - used - 1;
-        memcpy(line + used, p, word); used += word; p = q;
-        if (!*p) break;
-    }
-    if (used) { line[used] = 0; text(line, x, y, size, rgb, alpha, 0); }
-}
-
 static void draw(const uint32_t *backdrop)
 {
-    const uint32_t white = 0xEAF2FC, grey = 0x91A6BE, accent = 0x4B9BEE;
+    const uint32_t white = 0xEBEBEB, grey = 0x96969B, red = 0xC82028, bar = 0x781016;
+
+    /* The game, dimmed. */
     for (int i = 0; i < s_w * s_h; i++) {
-        uint32_t q = backdrop[i];
-        s_px[i] = 0xFF000000u | ((q >> 16 & 255) * 3 / 10) << 16 |
-                  ((q >> 8 & 255) * 3 / 10) << 8 | (q & 255) * 3 / 10;
+        uint32_t c = backdrop[i];
+        s_px[i] = 0xFF000000u | ((c >> 16 & 255) * 3 / 10) << 16 |
+                  ((c >> 8 & 255) * 3 / 10) << 8 | ((c & 255) * 3 / 10);
     }
-    fill(14, 14, LW - 28, LH - 28, 0x09121E, 246);
-    fill(14, 14, LW - 28, 56, 0x101D2C, 250);
-    fill(14, 70, LW - 28, 3, accent, 255);
-    fill(14, 14, 3, LH - 28, accent, 230);
-    text("NINJA GAIDEN BLACK", 34, 18, 24, white, 255, 0);
-    text("SETTINGS", 36, 44, 12, grey, 255, 0);
-    text("RECOMP  /  CONFIGURATION", LW - 34, 32, 13, accent, 255, 2);
+    fill(0, 0, LW, LH, 0x0E0E12, 200);
+    fill(0, 0, LW, 92, 0x1A080A, 235);
+    fill(0, 90, LW, 2, red, 255);
+    text("NINJA GAIDEN BLACK", LW / 2, 14, 42, white, 255, 1);
+    text("Options", LW / 2, 58, 22, grey, 255, 1);
 
-    for (int i = 0; i < ngb_menu_tab_count(); i++) {
-        int tab_w = 910 / ngb_menu_tab_count();
-        int x = 24 + i * tab_w;
-        bool current = i == s_cat;
-        bool focused = current && s_cat_focus;
-        fill(x, 78, tab_w - 6, 34, current ? (focused ? 0x3268A2 : 0x24518A) : 0x1B2A3B, current ? 248 : 205);
-        if (current) fill(x, 109, tab_w - 6, 3, accent, 255);
-        text(ngb_menu_tab_name(i), x + (tab_w - 6) / 2, 86, 13, current ? white : grey, 255, 1);
+    for (int row = 0; row < NROWS; row++) {
+        int y = row_y(row);
+        bool sel = row == s_sel;
+        if (row >= ROW_RESUME) {
+            const char *label = row == ROW_RESUME ? "Resume"
+                              : s_quit_armed ? "Press again to quit" : "Quit game";
+            float w = 300, x = LW / 2 - w / 2;
+            fill(x, y + 2, w, ROW_H - 6, sel ? bar : 0xFFFFFF, sel ? 220 : 18);
+            text(label, LW / 2, y + 7, 25, sel ? white : grey, 255, 1);
+            continue;
+        }
+        const char *label;
+        char val[96];
+        ngb_settings_row_text(&s_cfg, row, &label, val, sizeof val);
+        if (sel)
+            fill(60, y + 2, LW - 120, ROW_H - 6, bar, 220);
+        else if (row % 2)
+            fill(60, y + 2, LW - 120, ROW_H - 6, 0xFFFFFF, 18);
+        text(label, 84, y + 8, 23, sel ? white : grey, 255, 0);
+        text("<", 560, y + 8, 23, sel ? white : grey, 255, 0);
+        text(val, 736, y + 8, 23, white, 255, 1);
+        text(">", LW - 92, y + 8, 23, sel ? white : grey, 255, 0);
     }
-
-    fill(24, 118, 642, 278, 0x142235, 245);
-    fill(680, 118, 254, 278, 0x142235, 245);
-    text("OPTIONS", 42, 126, 14, accent, 255, 0);
-    text("VALUE", 638, 126, 13, grey, 255, 2);
-    fill(40, 148, 610, 1, 0x38506B, 180);
-
-    for (int i = 0; i < category_count(); i++) {
-        int row = category_row(i);
-        int y = ROW_Y0 + i * ROW_H - (int)lroundf(s_list_scroll);
-        if (y + ROW_H <= LIST_TOP || y >= LIST_BOTTOM) continue;
-        bool sel = row == s_sel && !s_cat_focus;
-        if (sel) {
-            fill(34, y + 1, 618, ROW_H - 2, 0x24518A, 245);
-            fill(34, y + 1, 4, ROW_H - 2, accent, 255);
-        } else if (i & 1) fill(34, y + 1, 618, ROW_H - 2, 0x54708D, 18);
-        char val[96]; ngb_menu_row_value(row, val, sizeof val);
-        text(ngb_menu_row_label(row), 52, y + 8, 16, sel ? white : grey, 255, 0);
-        text("<", 506, y + 8, 15, sel ? white : grey, 255, 1);
-        text(val, 570, y + 8, 15, white, 255, 2);
-        text(">", 632, y + 8, 15, sel ? white : grey, 255, 1);
-    }
-    fill(650, LIST_TOP, 4, LIST_VIEW_H, 0x34465B, 180);
-    if (LIST_MAX_SCROLL > 0) {
-        float th = fmaxf(24.0f, LIST_VIEW_H * (float)LIST_VIEW_H / LIST_CONTENT_H);
-        float ty = LIST_TOP + (LIST_VIEW_H - th) * s_list_scroll / LIST_MAX_SCROLL;
-        fill(648, ty, 8, th, accent, 240);
-    }
-
-    text("OPTION DETAILS", 698, 130, 15, accent, 255, 0);
-    fill(698, 153, 218, 2, 0x4C6D91, 200);
-    const char *selected_label = s_sel == ROW_RESET ? "Reset Section" :
-                                 s_sel == ROW_RESUME ? "Save & Resume" :
-                                 s_sel == ROW_QUIT ? "Exit Game" : ngb_menu_row_label(s_sel);
-    const char *selected_help = s_sel == ROW_RESET ? "Restore every option in this tab to the values saved when the menu was opened." :
-                               s_sel == ROW_RESUME ? "Save all changed settings and return to the game." :
-                               s_sel == ROW_QUIT ? "Close Ninja Gaiden Black. Confirm this action a second time." :
-                               ngb_menu_row_help(s_sel);
-    text(selected_label, 698, 166, 18, white, 255, 0);
-    text_wrapped(selected_help, 698, 198, 218, 14, grey, 255, 17);
-    text("CURRENT VALUE", 698, 328, 13, accent, 255, 0);
-    char current[96] = ""; ngb_menu_row_value(s_sel, current, sizeof current);
-    text(current, 698, 348, 16, white, 255, 0);
-
-    fill(24, 410, 910, 1, 0x38506B, 200);
-    text("D-PAD / STICK  NAVIGATE", 34, 421, 10, grey, 255, 0);
-    text("L / R  CHANGE TAB", 480, 421, 10, grey, 255, 1);
-    text("A  SELECT     B  BACK", 924, 421, 10, grey, 255, 2);
-
-    fill(24, 444, 186, 48, 0x1B2A3B, 235);
-    fill(24, 444, 186, 2, 0x4B9BEE, 255);
-    text("RESET SECTION", 117, 460, 14, white, 255, 1);
-    fill(365, 444, 230, 48, 0x24518A, 250);
-    fill(365, 444, 230, 2, accent, 255);
-    text("SAVE & RESUME", 480, 460, 16, white, 255, 1);
-    fill(742, 444, 192, 48, 0x1B2A3B, 235);
-    fill(742, 444, 192, 2, 0x4B9BEE, 255);
-    text("EXIT GAME", 838, 460, 14, white, 255, 1);
-    text("Changes are saved when you resume.", LW / 2, 505, 10, grey, 255, 1);
+    text("Up/Down or mouse: choose    Left/Right or click: change    A / Enter: select    B / Esc / F1: resume",
+         LW / 2, LH - 56, 17, grey, 255, 1);
+    text("Changes apply when you resume. Skip intros and the startup screen take effect next start.",
+         LW / 2, LH - 32, 15, grey, 255, 1);
 }
 
 /* ---------- open, run, close ---------- */
 
 static void apply_and_close(void)
 {
-    const NgbSettings *o = &s_original;
+    const NgbSettings *o = &s_running;
     const NgbSettings *n = &s_cfg;
 
     if (n->aspect != o->aspect)
@@ -1980,6 +1911,9 @@ static void apply_and_close(void)
     if (n->scale != o->scale || n->anisotropy != o->anisotropy || n->msaa != o->msaa ||
         n->shadow_scale != o->shadow_scale)
         nv2a_set_quality(n->scale, n->anisotropy, n->shadow_scale, n->msaa);
+    s_cfg.touch_layout = o->touch_layout;   /* (the touch controls' own, set meanwhile by their buttons: src/touch_pad.c) */
+    s_cfg.touch_opacity = o->touch_opacity;
+    s_cfg.touch_autohide = o->touch_autohide;
     if (memcmp(n, o, sizeof *n) && !getenv("NGB_NO_SETTINGS"))
         ngb_settings_save(n);
     s_running = *n;
@@ -1988,103 +1922,44 @@ static void apply_and_close(void)
     apu_host_pause(0);
 }
 
-static void keep_selection_visible(void)
-{
-    int idx=selected_index();
-    int y=ROW_Y0+idx*ROW_H-(int)lroundf(s_list_scroll);
-    if(y<LIST_TOP) s_list_scroll=fmaxf(0.0f,s_list_scroll-(LIST_TOP-y));
-    else if(y+ROW_H>LIST_BOTTOM) s_list_scroll=fminf((float)LIST_MAX_SCROLL,s_list_scroll+y+ROW_H-LIST_BOTTOM);
-    s_list_velocity=0;
-}
-
-static void reset_section(void)
-{
-    for (int i = 0; i < category_count(); i++) {
-        int row = category_row(i);
-        if (row != ROW_TOUCH)
-            ngb_menu_row_set(row, s_original_values[s_cat][i]);
-    }
-    s_cfg = s_running;
-    s_list_scroll = s_list_velocity = 0;
-}
-
 static void activate(int key)
 {
-    if (key != KEY_OK || s_sel != ROW_QUIT) s_quit_armed = false;
+    if (key != KEY_OK || s_sel != ROW_QUIT)
+        s_quit_armed = false;
     switch (key) {
-    case KEY_UP:
-        if (s_sel >= ROW_RESUME) { s_sel = category_row(category_count() - 1); keep_selection_visible(); }
-        else if (!s_cat_focus && selected_index() == 0) s_cat_focus = 1;
-        else if (!s_cat_focus) {
-            int i = selected_index();
-            s_sel = category_row(i > 0 ? i - 1 : category_count() - 1);
-            keep_selection_visible();
-        }
-        break;
-    case KEY_DOWN:
-        if (s_cat_focus) { s_cat_focus = 0; s_sel = category_row(0); }
-        else if (selected_index() == category_count() - 1 && s_sel < ROW_RESUME) s_sel = ROW_RESET;
-        else if (s_sel >= ROW_RESUME) s_sel = ROW_RESET;
-        else {
-            int i = selected_index();
-            s_sel = category_row((i + 1) % category_count());
-            keep_selection_visible();
-        }
-        break;
-    case KEY_TAB_LEFT: choose_category(s_cat - 1); break;
-    case KEY_TAB_RIGHT: choose_category(s_cat + 1); break;
+    case KEY_UP:   s_sel = (s_sel + NROWS - 1) % NROWS; break;
+    case KEY_DOWN: s_sel = (s_sel + 1) % NROWS; break;
     case KEY_LEFT:
     case KEY_RIGHT:
-        if (s_sel >= ROW_RESUME) {
-            int d = key == KEY_LEFT ? -1 : 1;
-            int i = s_sel == ROW_RESET ? 0 : s_sel == ROW_RESUME ? 1 : 2;
-            i = (i + d + 3) % 3;
-            s_sel = i == 0 ? ROW_RESET : i == 1 ? ROW_RESUME : ROW_QUIT;
-        } else if (s_cat_focus) choose_category(s_cat + (key == KEY_LEFT ? -1 : 1));
-        else if (s_sel != ROW_TOUCH && s_sel >= 0 && (s_sel < 1000 || (s_sel >= 1100 && s_sel < 1100 + 20))) {
-            ngb_menu_row_change(s_sel, key == KEY_LEFT ? -1 : 1);
-            s_cfg = s_running;
-        }
+        if (s_sel < NGB_SETTINGS_ITEMS)
+            ngb_settings_change(&s_cfg, s_sel, key == KEY_LEFT ? -1 : 1);
         break;
     case KEY_OK:
-        if (s_sel == ROW_TOUCH) {
+        if (s_sel < NGB_SETTINGS_ITEMS) {
+            ngb_settings_change(&s_cfg, s_sel, 1);
+        } else if (s_sel == ROW_RESUME) {
             apply_and_close();
-            extern void ngb_touch_editor_open(void);
-            ngb_touch_editor_open();
-        } else if (s_sel == ROW_RESET) reset_section();
-        else if (s_sel == ROW_RESUME) apply_and_close();
-        else if (s_sel == ROW_QUIT) {
-            if (s_quit_armed) {
-                if (memcmp(&s_cfg, &s_original, sizeof s_cfg) && !getenv("NGB_NO_SETTINGS"))
-                    ngb_settings_save(&s_cfg);
-                SDL_Event q = { .type = SDL_QUIT }; SDL_PushEvent(&q);
-            } else s_quit_armed = true;
-        } else if (s_sel >= 0 && (s_sel < 1000 || (s_sel >= 1100 && s_sel < 1100 + 20))) {
-            if (s_sel == 1100) {
-                /* The Touch tab itself is the in-game control centre: its
-                 * rows are operated directly by touch. This first row opens
-                 * the visual layout editor, not an Android AlertDialog. */
-                apply_and_close();
-                extern void ngb_touch_editor_open(void);
-                ngb_touch_editor_open();
-            } else if ((s_sel >= 100 && s_sel < 100 + 40) || (s_sel >= 1100 && s_sel < 1100 + 20)) ngb_menu_row_activate(s_sel);
-            else { ngb_menu_row_change(s_sel, 1); s_cfg = s_running; }
+        } else if (s_quit_armed) {
+            s_cfg.touch_layout = s_running.touch_layout;   /* (as apply_and_close: the touch controls' own) */
+            s_cfg.touch_opacity = s_running.touch_opacity;
+            s_cfg.touch_autohide = s_running.touch_autohide;
+            if (memcmp(&s_cfg, &s_running, sizeof s_cfg) && !getenv("NGB_NO_SETTINGS"))
+                ngb_settings_save(&s_cfg);
+            SDL_Event q = { .type = SDL_QUIT };
+            SDL_PushEvent(&q);
+        } else {
+            s_quit_armed = true;
         }
         break;
-    case KEY_BACK: apply_and_close(); break;
+    case KEY_BACK:
+        apply_and_close();
+        break;
     }
 }
 
 /* Renderer's thread, every frame while the game is held. */
 bool nv2a_overlay_frame(uint32_t *px, int w, int h, const uint32_t *backdrop)
 {
-    if (__atomic_exchange_n(&s_touch_editor_request, 0, __ATOMIC_ACQ_REL) && s_open) {
-        apply_and_close();
-        extern void ngb_touch_editor_open(void);
-        ngb_touch_editor_open();
-    }
-    extern int ngb_bind_capture_tick(void);
-    if (s_open) ngb_bind_capture_tick(); /* poll controller captures from the unified menu */
     if (!s_open) {
         s_open = true;
         fprintf(stderr, "[MENU] opened\n");
@@ -2093,20 +1968,8 @@ bool nv2a_overlay_frame(uint32_t *px, int w, int h, const uint32_t *backdrop)
             ngb_settings_load(&s_running);
             s_have_running = true;
         }
-        s_original = s_running;
         s_cfg = s_running;
-        memset(s_original_values, 0, sizeof s_original_values);
-        for (int t = 0; t < ngb_menu_tab_count() && t < 9; t++)
-            for (int i = 0; i < ngb_menu_tab_row_count(t) && i < 24; i++) {
-                int row = ngb_menu_tab_row(t, i);
-                s_original_values[t][i] = ngb_menu_row_get(row);
-            }
-        s_list_scroll = s_list_velocity = 0;
-        s_list_dragging = false;
-        s_click_pending = false;
-        s_cat = 0; s_cat_focus = 0;
-        s_scroll_tick = mono_ms();
-        s_sel = category_row(0);
+        s_sel = ROW_RESUME;
         s_quit_armed = false;
         s_repeat_bit = 0;
         s_prev_pad = pad_bits();         /* what is held already does nothing */
@@ -2119,56 +1982,22 @@ bool nv2a_overlay_frame(uint32_t *px, int w, int h, const uint32_t *backdrop)
     s_w = w;
     s_h = h;
     s_k = fminf((float)w / LW, (float)h / LH);
-    list_scroll_step();
     s_ox = (w - LW * s_k) / 2;
     s_oy = (h - LH * s_k) / 2;
 
     int key;
     while (s_open && (key = pop_key())) {
-        if (key & MOUSE_WHEEL) {
-            s_list_velocity += (key & 1) ? -34.0f : 34.0f;
-            continue;
-        }
-        if (key & (MOUSE_MOVE | MOUSE_CLICK | MOUSE_UP | MOUSE_DRAG)) {
+        if (key & (MOUSE_MOVE | MOUSE_CLICK)) {
             float lx = ((key >> 14 & 0x3FFF) - s_ox) / s_k;
             float ly = ((key & 0x3FFF) - s_oy) / s_k;
-            if (key & MOUSE_CLICK) {
-                s_click_pending = true;
-                s_down_x = lx; s_down_y = ly;
-                s_list_dragging = lx>=24 && lx<666 && ly>=LIST_TOP && ly<LIST_BOTTOM;
-                s_drag_last_y = ly;
-                s_list_velocity = 0;
-                continue;
-            } else if ((key & MOUSE_DRAG) && s_list_dragging) {
-                float dy = s_drag_last_y - ly;
-                s_list_scroll += dy;
-                s_list_velocity = dy * 0.72f;
-                s_drag_last_y = ly;
-                if (s_list_scroll < 0) { s_list_scroll = 0; s_list_velocity = 0; }
-                if (s_list_scroll > LIST_MAX_SCROLL) { s_list_scroll = LIST_MAX_SCROLL; s_list_velocity = 0; }
-                continue;
-            } else if (key & MOUSE_UP) {
-                bool tap = s_click_pending && fabsf(lx - s_down_x) < 14.0f && fabsf(ly - s_down_y) < 14.0f;
-                s_list_dragging = false;
-                s_click_pending = false;
-                if (tap) {
-                    int zone, row = row_hit(lx, ly, &zone);
-                    if(row<=-100 && row>-100-ngb_menu_tab_count()) choose_category(-100-row);
-                    else if(row>=0) { s_sel=row; s_cat_focus=0; activate(row>=ROW_TOUCH?KEY_OK:zone<0?KEY_LEFT:zone>0?KEY_RIGHT:KEY_OK); }
-                }
-                continue;
-            } else if (key & MOUSE_MOVE) {
-                if (s_list_dragging) continue;
-            }
             int zone, row = row_hit(lx, ly, &zone);
-            if(row<=-100 && row>-100-ngb_menu_tab_count()) { choose_category(-100-row); continue; }
-            if(row<0) continue;
-            if(row!=s_sel) s_quit_armed=false;
-            s_sel=row; s_cat_focus=0;
-            if (key & MOUSE_CLICK) {
-                if (row >= ROW_RESUME) activate(KEY_OK);
-                else activate(zone < 0 ? KEY_LEFT : zone > 0 ? KEY_RIGHT : KEY_OK);
-            }
+            if (row < 0)
+                continue;
+            if (row != s_sel)
+                s_quit_armed = false;
+            s_sel = row;
+            if (key & MOUSE_CLICK)
+                activate(zone < 0 ? KEY_LEFT : zone > 0 ? KEY_RIGHT : KEY_OK);
             continue;
         }
         activate(key);
@@ -2201,23 +2030,30 @@ int ngb_renderer_fatal_elsewhere(void)
  * game far slower than the player had any way to know why (#47). */
 _Noreturn void ngb_renderer_fatal(const char *detail)
 {
-    char msg[1024];
+    char msg[2048];   /* Hurricane: in Chinese too (UTF-8), before the English (user 2026-10-18) */
     t_fatal_mine = 1;
     if (__atomic_exchange_n(&s_fatal_up, 1, __ATOMIC_ACQ_REL))
         for (;;)
             SDL_Delay(1000);                       /* (the other renderer's message is up: it ends the game) */
 #ifdef __ANDROID__
     snprintf(msg, sizeof msg,
+             "本程序需要手机显卡的 Vulkan 驱动支持 dynamic rendering 与 synchronization2"
+             "（Vulkan 1.3 自带，或以扩展提供），这台手机不满足：\n\n%s\n\n"
+             "系统更新有时会带来新驱动。也欢迎到项目的 GitHub 页面报告手机型号与芯片。\n\n"
              "Ninja Gaiden Black needs a phone GPU whose Vulkan driver has dynamic rendering and "
              "synchronization2 (Vulkan 1.3, or those as extensions), and this phone's "
-             "does not:\n\n%s\n\n"
+             "does not (see above). "
              "A system update sometimes brings a newer driver. Please report your phone's model and chip on "
              "the project's GitHub page.", detail);
 #else
     snprintf(msg, sizeof msg,
+             "本程序需要显卡驱动支持 Vulkan 1.3 的 dynamic rendering 与 synchronization2"
+             "（Vulkan 1.3 自带，或旧版驱动以扩展提供），"
+             "这台电脑不满足：\n\n%s\n\n"
+             "请更新显卡驱动。大约 2016 年以前的显卡（例如 Nvidia GTX 600、700 系列）不受支持。\n\n"
              "Ninja Gaiden Black needs a GPU and driver with Vulkan 1.3's dynamic rendering and synchronization2 "
              "(in Vulkan 1.3, or as extensions of an older one), and this system does not "
-             "offer them:\n\n%s\n\n"
+             "offer them (see above). "
              "Please update your graphics driver. GPUs from before about 2016 (for example Nvidia's "
              "GTX 600 and 700 series) are not supported.", detail);
 #endif

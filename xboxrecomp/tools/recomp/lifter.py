@@ -436,7 +436,7 @@ _EFLAGS_PRESERVE = frozenset({
     "loop", "loope", "loopne",
     # pushfd READS the flags and leaves them alone, so it belongs here.
     # popfd does NOT -- see _FLAGS_UNDEFINED.
-    "pushfd", "pushal",
+    "pushfd", "pushal", "popal",   # popad restores registers only, never EFLAGS
     "sgdt", "ljmp", "sfence",
     # SSE scalar float
     "movss", "movsd",
@@ -1509,17 +1509,8 @@ class Lifter:
             return self._lift_push(insn, ops)
         if m == "pop":
             return self._lift_pop(insn, ops)
-        # PUSHAD/POPAD (capstone: pushal/popal): the eight registers, esp as it was before the first
-        # push; POPAD skips the saved esp. Hand-written assembly saves everything this way (Ninja Gaiden
-        # Black's arcade program: its CPU emulator's entry); as no-ops its registers came back wrong.
-        if m in ("pushal", "pushad"):
-            return ["{ uint32_t _sp0 = esp;",
-                    "  PUSH32(esp, eax); PUSH32(esp, ecx); PUSH32(esp, edx); PUSH32(esp, ebx);",
-                    "  PUSH32(esp, _sp0); PUSH32(esp, ebp); PUSH32(esp, esi); PUSH32(esp, edi); }"]
-        if m in ("popal", "popad"):
-            return ["{ uint32_t _skip;",
-                    "  POP32(esp, edi); POP32(esp, esi); POP32(esp, ebp); POP32(esp, _skip);",
-                    "  POP32(esp, ebx); POP32(esp, edx); POP32(esp, ecx); POP32(esp, eax); (void)_skip; }"]
+        if m in ("pushal", "popal", "pushfd", "popfd"):
+            return self._lift_push_pop_all(m)
 
         # ── Arithmetic ──
         if m in ("add", "sub", "and", "or", "xor"):
@@ -2013,6 +2004,25 @@ class Lifter:
             return [f"POP32(esp, {r});"]
         else:
             return [f"{{ uint32_t _tmp; POP32(esp, _tmp); {_fmt_operand_write(ops[0], '_tmp')} }}"]
+
+    def _lift_push_pop_all(self, m):
+        """pushad / popad / pushfd / popfd. Compiled game code has none of them, but patched-in code does:
+        a hook that saves everything (pushfd; pushad ... popad; popfd; ret). Left to RECOMP_UNIMPL they were
+        skipped, so the [esp+n] accesses between them hit the caller's frame and popad restored nothing.
+        pushad: eax ecx edx ebx, esp as it was before the pushes, ebp esi edi; popad pops them back in reverse,
+        dropping the saved esp. pushfd / popfd keep the stack shape only: flags are each lifted function's own
+        locals, so a callee's popfd has nothing of the caller's to restore, and after popfd the flags are
+        unknown to the tracker (_FLAGS_UNDEFINED). The pushed word is 0x202 (IF and the always-set bit 1)."""
+        if m == "pushal":
+            return ["{ uint32_t _pa_sp = esp; PUSH32(esp, eax); PUSH32(esp, ecx); PUSH32(esp, edx); "
+                    "PUSH32(esp, ebx); PUSH32(esp, _pa_sp); PUSH32(esp, ebp); PUSH32(esp, esi); "
+                    "PUSH32(esp, edi); } /* pushad */"]
+        if m == "popal":
+            return ["POP32(esp, edi); POP32(esp, esi); POP32(esp, ebp); esp += 4; "
+                    "POP32(esp, ebx); POP32(esp, edx); POP32(esp, ecx); POP32(esp, eax); /* popad */"]
+        if m == "pushfd":
+            return ["PUSH32(esp, 0x202u); /* pushfd: flags are not materialised */"]
+        return ["esp += 4; /* popfd: flags unknown afterwards */"]
 
     # ── ALU binary operations ──
 
@@ -4034,9 +4044,126 @@ def _is_rep_compare(insn):
 # Black spent most of every frame in `mov ecx,[edx]; ...; jb` until the GPU
 # caught up. Its back edge gets RECOMP_SPIN, which yields now and then and,
 # when the same loop keeps going, sleeps briefly (recomp_spin_pause).
+#
+# A loop that reads a different place each time round is not waiting, it is
+# searching: `inc al; movzx ebp,al; cmp word [esi+ebp*2],imm; jb` walks a
+# table, `mov eax,[eax]; test eax,eax; jne` a list. Those had the same shape
+# and got RECOMP_SPIN too; a long search then slept its way through (Ninja
+# Gaiden Black's sub_002FB900 runs a million rounds a frame as a mission
+# ends: 10 pictures a second for seconds). So the places read must be the
+# same every round: no address may use a register the loop steps
+# (_spin_walks_memory).
 _SPIN_OK = frozenset({"mov", "movzx", "movsx", "cmp", "test", "and", "or",
                       "xor", "add", "sub", "lea", "inc", "dec", "shl", "shr",
                       "sar", "pause", "nop", "neg", "not"})
+
+
+_SPIN_REG = {part: full
+             for full, parts in (("eax", "eax ax al ah"), ("ebx", "ebx bx bl bh"),
+                                 ("ecx", "ecx cx cl ch"), ("edx", "edx dx dl dh"),
+                                 ("esi", "esi si"), ("edi", "edi di"),
+                                 ("ebp", "ebp bp"), ("esp", "esp sp"))
+             for part in parts.split()}
+
+
+def _spin_reg(name):
+    return _SPIN_REG.get((name or "").lower())
+
+
+def _spin_addr_regs(op):
+    return {r for r in (_spin_reg(op.mem_base), _spin_reg(op.mem_index)) if r}
+
+
+_SPIN_FULL = frozenset(_SPIN_REG.values())
+
+
+def _spin_walks_memory(insns):
+    """True when some address the loop reads differs from one round to the
+    next. The body is followed in order, each register's value kept as the
+    set of registers it is made from as they stood when the round began: a
+    register loaded anew from a fixed place is made from nothing
+    (`mov eax,[g]; mov eax,[eax+0x10]` waits on g->field), one that
+    arithmetic steps is made from itself (`inc al`), one loaded through
+    itself too (`mov eax,[eax]`; `mov ebx,eax; mov eax,[ebx+4]`). A register
+    varies when the loop writes it and what it is made from leads back to
+    such a register; an address must use none that does. A write to part of
+    a register (`mov al,[edx]`) leaves the rest as it was, which is not a
+    step: that is kept apart as "eax~"."""
+    made_from = {}                      # register -> registers at the round's start
+    written = set()
+    addresses = []                      # what each address read is made from
+
+    def value(reg):
+        return made_from.get(reg, {reg})
+
+    def of_address(op):
+        deps = set()
+        for r in _spin_addr_regs(op):
+            deps |= value(r)
+        return deps
+
+    def of_source(op):
+        if op.type == "reg":
+            r = _spin_reg(op.reg)
+            return set(value(r)) if r else set()
+        if op.type == "mem":
+            return of_address(op)
+        return set()
+
+    for ins in insns:
+        ops = list(ins.operands)
+        m = ins.mnemonic
+        if m != "lea":
+            for o in ops:
+                if o.type == "mem":
+                    addresses.append(of_address(o))
+        if m in ("cmp", "test", "nop", "pause") or not ops or ops[0].type != "reg":
+            continue
+        name = (ops[0].reg or "").lower()
+        dst = _spin_reg(name)
+        if not dst:
+            continue
+        whole = name in _SPIN_FULL      # al, ax: the rest of the register stays
+        srcs = ops[1:]
+        if m in ("mov", "movzx", "movsx", "lea"):
+            new = set()
+            for o in srcs:
+                new |= of_source(o)
+        elif m in ("xor", "sub") and srcs and srcs[0].type == "reg" \
+                and (srcs[0].reg or "").lower() == name:
+            new = set()                 # xor r,r: the same zero every round
+        else:
+            new = {x.rstrip("~") for x in value(dst)}   # inc, add...: steps itself
+            whole = True
+            for o in srcs:
+                new |= of_source(o)
+        if not whole:                   # (the rest kept: "eax~", unless a step this round made it)
+            new |= {dst + "~" if x == dst and dst not in written else x for x in value(dst)}
+        made_from[dst] = new
+        written.add(dst)
+
+    def plain(deps, but=None):          # the registers, a kept rest being its register
+        return {x.rstrip("~") for x in deps if x != but}
+
+    def leads_to_itself(r):
+        seen, todo = set(), [x for x in plain(value(r), r + "~") if x in written]
+        while todo:
+            x = todo.pop()
+            if x == r:
+                return True
+            if x not in seen:
+                seen.add(x)
+                todo.extend(y for y in plain(value(x), x + "~") if y in written)
+        return False
+
+    stepping = {r for r in written if leads_to_itself(r)}
+    varying = set(stepping)             # and every register made, through others, from one that steps
+    while True:
+        more = {r for r in written - varying if plain(value(r), r + "~") & varying}
+        if not more:
+            break
+        varying |= more
+    return any(plain(deps) & varying for deps in addresses)
 
 
 def _is_spin_block(insns):
@@ -4046,7 +4173,8 @@ def _is_spin_block(insns):
     if not last.is_cond_jump or last.jump_target != insns[0].address:
         return False
     reads_mem = False
-    for ins in insns[:-1]:
+    body = insns[:-1]
+    for ins in body:
         m = ins.mnemonic
         if (ins.is_branch or ins.is_call or ins.is_ret or m not in _SPIN_OK):
             return False
@@ -4055,7 +4183,9 @@ def _is_spin_block(insns):
             return False            # a store: real work, not a wait
         if m != "lea" and any(o.type == "mem" for o in ops):
             reads_mem = True
-    return reads_mem
+    if not reads_mem:
+        return False
+    return not _spin_walks_memory(body)   # another place each round: a search
 
 
 def lift_basic_block(lifter, bb, flag_state=None):
@@ -4224,7 +4354,47 @@ def lift_basic_block(lifter, bb, flag_state=None):
                 if zf:
                     stmts.append(f"_flags = ({zf[0]}) ? 1 : 0;"
                                  " /* ZF in: a zero count keeps it */")
-        stmts.extend(results)
+        # A function that returns its flags (--flags-out: its last compare is the answer, e.g.
+        # `test ecx, ecx; popad; ret`, where redoing the compare in the caller would test the restored
+        # register): publish the compare's snapshot before each ret, for the caller to take back.
+        flags_out = getattr(lifter, "flags_out", {})
+        if curr.is_ret and lifter.func_start in flags_out:
+            stmts.append("g_flags_out_fa = _fa; g_flags_out_fb = _fb; g_flags_out_fas = _fas; "
+                         "g_flags_out_fbs = _fbs; /* flags out (--flags-out) */")
+        # A call whose callee reads the caller's ebp (--ebp-to-callee: patched-in code reading [ebp+n] of an
+        # FPO caller, whose ebp is a plain register here, not the frame the callee inherits through
+        # g_ebp / g_seh_ebp): the caller's ebp is the callee's for the call, the inherited ones put back after.
+        ebp_callee = getattr(lifter, "ebp_to_callee", {}).get(curr.address) if curr.is_call else None
+        if ebp_callee is not None:
+            if curr.call_target != ebp_callee:
+                raise SystemExit(f"--ebp-to-callee 0x{curr.address:08X}: calls "
+                                 f"0x{(curr.call_target or 0):08X}, not 0x{ebp_callee:08X}")
+            stmts.append("{ uint32_t _ebp_in = g_ebp, _seh_in = g_seh_ebp; g_ebp = g_seh_ebp = ebp; "
+                         "/* the caller's ebp for the callee (--ebp-to-callee) */")
+            stmts.extend(results)
+            stmts.append("g_ebp = _ebp_in; g_seh_ebp = _seh_in; }")
+        else:
+            stmts.extend(results)
+        if curr.is_call and curr.call_target in flags_out:
+            out_insn = flags_out[curr.call_target]
+            stmts.append(f"_fa = g_flags_out_fa; _fb = g_flags_out_fb; _fas = g_flags_out_fas; "
+                         f"_fbs = g_flags_out_fbs; /* flags as 0x{curr.call_target:08X} returned them: "
+                         f"{out_insn.mnemonic} {out_insn.op_str} */")
+            last_flag_setter, last_flag_ops = normalise_zero_test(out_insn.mnemonic, list(out_insn.operands))
+            i += 1
+            continue
+
+        # A call whose callee hands its flags back (patched-in code that ends `cmp ...; ret` for the
+        # caller's jcc): flags are each lifted function's own, so redo the callee's last compare here,
+        # from the registers and memory it left (--flags-after-call; cmp/test only, which change nothing).
+        after = getattr(lifter, "flags_after_call", {}).get(curr.address) if curr.is_call else None
+        if after is not None:
+            stmts.append(f"/* flags as 0x{curr.address:08X}'s callee left them: {after.mnemonic} "
+                         f"{after.op_str} */")
+            stmts.extend(lifter.lift_instruction(after))
+            last_flag_setter, last_flag_ops = normalise_zero_test(after.mnemonic, list(after.operands))
+            i += 1
+            continue
 
         # Track flag-setting instructions
         if (curr.mnemonic in _BARE_STRING_COMPARES

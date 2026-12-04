@@ -28,8 +28,9 @@ struct, `xboxrecomp/templates/runtime/recomp_regs.h`, which the pipeline copies 
 members.
 
 The arcade Ninja Gaiden (#18) is another program on the disc that the Xbox reboots into
-(`XLaunchNewImage`): `NinjaTrilogy.xbe`, or `NinjaTomoe.xbe` (the Japanese build, chosen by the game's
-region flag 0xDB9890). Each is lifted the same way (`tools/pipeline_trilogy.sh [tomoe]`, into
+(`XLaunchNewImage`): `NinjaTrilogy.xbe`, or `NinjaTomoe.xbe` (the Japanese build, chosen when the text is
+Japanese: the game's flag 0xDB9890, from the system language or `text_language`). Each is lifted the same
+way (`tools/pipeline_trilogy.sh [tomoe]`, into
 `src/recomp/gen_trilogy` / `gen_tomoe`) and built as its own program from `src/trilogy/main.c`, drawn by
 the GPU model's own NV2A renderer. `src/launch.c` is the reboot: the runtime hands it the launch data
 page, which it saves and passes on (`RECOMP_LAUNCH_PAGE`), then it starts the other program in place
@@ -134,7 +135,9 @@ from Linux x86-64:
   their extensions (`instance.c`; `NV2A_VK_NO13=1` forces that path on the desktop, for testing). On an
   Adreno whose own driver lacks them, Turnip (Mesa's Vulkan driver for Adreno, built from Mesa's
   release by `packaging/android/build.sh`) is loaded for the app by libadrenotools (`src/android_gpu.c`,
-  through `nv2a_vk_custom_loader`; no setting, `NGB_GPU_DRIVER=system|turnip` forces one for testing);
+  through `nv2a_vk_custom_loader`; no setting, `NGB_GPU_DRIVER=system|turnip` forces one for testing;
+  `NGB_GPU_DRIVER_FILE` loads the player's own `.so` from `drivers/`, copied first into the app's private
+  storage since nothing loads from shared storage, falling back to the usual choice when it fails);
   the window's surface is then made through that loader (`present_sdl.c`).
 - **Defaults:** fullscreen, the Multithreaded Renderer on (60 fps against 42-58 without on a Pixel 9a), with
   256 KB Direct3D kick-offs (docs/renderer.md: the demo's 30-40 fps stretches on a Pixel 4a at 55-60).
@@ -205,18 +208,6 @@ offered too: the Missions menu asks a byte per mission (0xDB95AC + its number, b
 cleared; the game offers ten as Missions is earned and the rest as missions are cleared), and its
 reads (four lifted functions in `src/main_menu.c`) see bit 0 set; nothing written there either.
 
-Intercept (Gameplay; `src/intercept.c`, #109): Hurricane Pack 1's guard counter. Black kept its
-Technique scroll (item 0x26), Ryu's move and its karma, and removed one instruction: in sub_0001ACD0
-(Ryu's next action from his guard, `bl`), a guard raised under 6 ticks before an attack lands, with guard
-pressed this tick and not in the 14 before, set the action to 0x0D; the code still branches around where it
-was. The option puts it back, and lets Ryu do it without the scroll. Black uses Black's own move for it
-(state 0x8EC); Hurricane switches four of Ryu's move records and five bytes of his loaded character data
-(chr_dat2, at *0x4B7528) to the Hurricane Pack's move (0x99), once a frame and only while they hold one
-kind's values. While it is on, the Intercept karma (1000 each, at most 50 a battle, in battles
-with a countdown: sub_002EBB00) is paid on every difficulty, not only Very Hard and Master Ninja, and the
-battle's results show the "Intercept" line again (sub_00208120, from the counts Black still keeps at
-0x8DB734; Black only stopped drawing it).
-
 Essence-Only Charging (Gameplay; `src/ut_charge.c`, #120): while Ryu is in a charging action (kind 0xB9,
 the player block's +4 at 0x4968B0), sub_00023520 counts its frames in 0x5895E4 and raises the charge
 level 0x5895E2 when the count reaches either of two marks (0x5895E6, 0x5895E8: about 100 and 220 frames,
@@ -225,6 +216,12 @@ level (script opcode 0x83 in sub_00016300; for the Dragon Sword actions 0x20A, 0
 absorbed while charging (sub_001E2EB0) raises the level itself and sets the count just past that level's
 mark (0x65, 0xDD). With the option on, the count's steps of a few frames are taken back each frame, so only
 essence raises the level.
+
+D-Pad Camera While Charging (Controls, `dpad_camera_charging` in `controls.ini`; `src/bindings.c`, `src/ut_charge.c`, #150): while that charging action
+(kind 0xB9) is on, the option gives the d-pad to the camera's right stick on the host side, before inversion
+and Camera Sensitivity; it clears the d-pad buttons so no bound action or pair fires, and leaves the left stick
+alone for the release's direction. The keyboard's bound d-pad keys and the Android touch pad go through the same
+test. Off unless chosen.
 
 Skip Any Cutscene (Gameplay; `src/cutscene_skip.c`, #139): sub_001DBEE0 runs the events, the in-game
 cutscenes among them, once a frame, and Start skips the one playing when Start is down (bit 0x10 of the player's
@@ -274,10 +271,32 @@ code sets (0x7F1A94 + n); a cheat that writes sets them all. Unlocks also has Al
 Costumes (saved): the Costume Selection at New Game offers every costume, as after clearing
 the game, through the same flag function as All Difficulties (flags 1-4). The game has eight costumes (chr_ryu.afs, chr_ryua-g.afs) and its Costume Selection
 lists five (0 and 4-7, the table at 0x3E9D10), the locked ones as white shapes, as here too
-(`src/costume_menu.c`; until 0.9.73 the locked ones were left out, #246), and with All Costumes on costumes
-1-3 too, after the game's five:
-the game has no pictures of them, so each is its default costume's picture as a silhouette with
-the name across it (EXTRA 1-3, made at run time from the player's copy, `src/pause_tab.c`).
+(`src/costume_menu.c`; until 0.9.73 the locked ones were left out, #246). After the game's five come costumes 2
+(FUTURE, NG2004's Ninja of the Future) and 1 (SHINOBI, the Shinobi Shozoku), always listed: locked, as the game's
+own, with the game's unused first two shapes of cos_menu.spr (0x755-0x756); unlocked, the default costume's
+picture as a silhouette with the name across it (made at run time from the player's copy, `src/pause_tab.c`), or
+the player's own picture, without the name, from the texture packs' folder: `costume_shinobi` and
+`costume_future`, `.png` or `.dds` (DXT1/3/5, 32-bit, or 8-bit with a palette), drawn at the game's pictures' size
+(256x512; larger ones halved until they fit 512x1024).
+What unlocks them follows Ninja Gaiden (2004) (#316, #264), read from the system data the game keeps its records in:
+SHINOBI with any clear of the story (flag 7, Hard unlocked, 0xDB9472), FUTURE with a Master Ninja clear
+(sub_001DADC0 at the end of the story sets 0xDB9868 + the difficulty, 0x589755 0 Ninja Dog to 4 Master Ninja, from 1
+to 0, and the clear time at 0xDB9870 + 4 x the difficulty; the Ranking's upload sets the byte back), both with All Costumes or the game's four costumes all earned (as before, #253).
+Costume 3 is not offered: it is the default costume cursed. Any costume can be worn cursed, the Fiend Curse of the
+2004 game, after a Very Hard or Master Ninja clear (flag 9, 0xDB9474) or with All Costumes: chosen with the right
+trigger or Shift held (Doku's pain sound: chr_doku.afs, doku.wva's 33rd line, doku_j.wva's 47th with Japanese
+voices, 0xDB9413 0; read on a thread of its own and played at the game's Voice Volume, 0x44D460;
+`NGB_QUIET_CONFIRM=1` silences it and Ryu's below), and without the curse otherwise. The
+saved game's model variant for Ryu (0x5896FC, 1 cursed) is then set as the next area starts (`sub_002FC190`, which
+gives it to Ryu in a game under way; as a New Game or a mission starts, where it gives nothing, the recomp gives it
+there, after the same check of the model the game makes); from Load Game's Costume only if the save loaded wears the
+costume chosen, and a pick backed out of to the main menu is dropped. In chapter 15 (0xDB9AC6 15, counted from 1),
+where the story's own curse is on him (Doku's at the end of chapter 14), a pick without the curse leaves it. The triggers are player 1's controller's, as read in the last half second.
+The game's choice (the Legendary Black Falcon's picture) chosen cursed is costume 3, the game's own cursed Ryu (the
+game would otherwise put on the Shinobi Shozoku for the first chapter). Chosen with the left trigger or Ctrl, after
+any clear or with All Costumes, it is costume 0, the Legendary Black Falcon itself, from the first chapter too (the
+curse wins when both are held), and at New Game (not a mission: the main menu's choice, 0xC075C0 +0x90) Ryu plays a
+confirmation line: cmn.afs, ryu.wva's 72nd line, ryu_j.wva's 77th.
 Debugging aids there: `NGB_CHEATS=111` turns them on at start, `NGB_POKE=addr:bytes:value,...`
 writes guest memory every frame (only while the file `NGB_POKE_GATE` names exists, if set) and
 `NGB_MEMDUMP=<dir>` dumps the 64 MB of guest memory each time `<dir>/dump.now` appears.
@@ -311,6 +330,10 @@ of panels drawn over the game (a chapter clear: an element about the middle of t
 of its width and nearly half its height, across its middle -- an area's name is not one -- for 4 frames
 running; over after 8 without) is kept whole in
 the middle, as a menu: what is inside the panel's box goes with it, the HUD around it stays where it is. At 4:3 the game is in its 4:3 mode and everything is its 4:3 picture.
+Display > "Menus and Screens" Corrected (setting 53, `menu_aspect`, #301) draws those 2D screens -- the menus,
+the pause menu, chapter cards, clear screens -- at 4:3 instead of 16:9, the shape they have in the game's 4:3
+mode: the same box (`ngb_menu_box`, src/pc_menu.c) narrows their draws, places the filled bars and maps the
+mouse. A menu over the paused game (the save statue's) is narrowed with the paused game left around it.
 Display > "HUD Aspect" Corrected (setting 42, `NGB_HUD_FIXED=1` too) keeps that same widescreen mode and
 only narrows the HUD's elements -- each about its side or corner, as "HUD Style" Compact makes them smaller
 -- to their own 4:3 shape; everything else (Game Over, item messages, Ayane's letters, subtitles) is drawn
@@ -462,15 +485,16 @@ last, only when every piece was written; a missing or other `version.txt` makes 
 (the fallback while the art is not read); `NGB_PROMPT_DUMP=<dir>` writes every made prompt and touch piece
 there as PNGs.
 
-The icon (`src/app_icon.c`): the title logo's first letter with its glow, on a black rounded tile, read from
-`demo.afs` -> `demo.spr` (texture 2) in the game folder, so made from the player's files too. It is the
+The icon (`src/app_icon.c`): the README banner's first N with its glow (`tools/make_icon.py` makes
+`packaging/windows/ngb.ico`, the AppImage's `ngb.png` and Android's adaptive icon from it), the .ico built
+into the program too (CMake: `ngb_icon_data.c`) and read from its PNG entries. It is the
 window's icon (the settings screen's and the game's, `SDL_SetWindowIcon`). On Linux it is
 also written as `$XDG_DATA_HOME/icons/hicolor/<size>/apps/ninja-gaiden-black.png` (default
 `~/.local/share`; 256, 64, 48 and 32), again when `ninja-gaiden-black.version` beside the 256 one names
 another `ICON_VERSION`; no desktop entry is written. The windows' app id (Wayland) and WM_CLASS (X11) are
 `ninja-gaiden-black` (`ngb_app_id_setup`: `SDL_VIDEO_WAYLAND_WMCLASS`, `SDL_VIDEO_X11_WMCLASS`,
 `SDL_APP_ID`, a value the player set kept), the AppImage entry's `StartupWMClass`, so the compositor matches
-the window to that entry. The program file's own icon and the packages' stay the repository's.
+the window to that entry.
 `NGB_NO_ICON=1` (or `NGB_TEST_HIDDEN`) writes no icon files, `NGB_ICON_REFRESH=1` writes them again,
 `NGB_ICON_DUMP=<prefix>` writes `<prefix>_<size>.png` for 256 to 16.
 

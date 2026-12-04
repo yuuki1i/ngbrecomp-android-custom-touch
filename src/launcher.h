@@ -33,7 +33,19 @@ typedef struct NgbSettings {
     int frame_interp;       /* Graphics > Frame Interpolation (src/d3d/gpu/threaded.cpp, #226): 0 off, 1 Full Rate, 2 Half Rate, 3 2x */
     int text_language;      /* settings.ini text_language (no menu, #236): 0 auto (the system's language), 1 English, 2 Japanese */
     int bow_crosshair;      /* Gameplay > Bow Crosshair: a dot in the middle while aiming a bow in first person (src/camera.c, #228) */
-    int touch_layout;       /* Android: the touch controls' layout, 0 the default, 1 Classic (src/touch_pad.c, #285) */
+    int touch_layout;       /* Android: the touch controls' layout, 0 the other one, 1 Classic, the default (src/touch_pad.c, #285) */
+    int touch_opacity;      /* Android: the touch controls' opacity, percent, 30..100 (their button, #285) */
+    int fx_trail;           /* Effects > Trail Density: the afterimages' and weapon trails' share of their strength, percent, 0..200 (100 the game's) */
+    int fx_dump;            /* Effects > Effect Capture: record the effect draws to fx-dump.txt, once per press (the tuning of the trails) */
+    int fx_on;              /* Effects > the trails' own switch: 0 draws none of them at all (default 1) */
+    int fx_r, fx_g, fx_b;   /* Effects > Trail Colour: what the afterimages and trails are tinted with, percent each (100 the game's) */
+    int fx_alpha;           /* Effects > Trail Opacity: their alpha, percent, 0..200 (100 the game's) */
+    int fx_glow;            /* Effects > Trail Glow: their brightness, percent, 0..300 (100 the game's) */
+    int touch_autohide;     /* Android: 1 the touch controls hidden when untouched 3 s (their button, #285) */
+    int fov;                /* Display > Field of View: the vertical one in play, degrees; 0 the game's own 50 (src/pc_menu.c) */
+    int menu_aspect;        /* Display > Menus and Screens: 0 stretched as the game's widescreen mode draws them, 1 at 4:3
+                             * with the bars filled (#301: ngb_menu_box, src/pc_menu.c) */
+    int boss_names;         /* Display > Boss Names: 0 off, 1 centred over the boss's bar, 2 at its left (src/hud.c) */
     int shuriken_icon;      /* Gameplay > Shuriken Icon: the HUD's projectile box for the Shuriken and Windmill Shuriken too (src/hud.c, #276) */
     int cheats_unlocked;    /* the Cheats asked for once ("Use cheats?" Yes): until then they stay locked (src/pause_tab.c) */
     int hud_aspect;         /* Display > HUD Aspect: 0 stretched as the game's widescreen mode draws it, 1 its own shape (the renderer narrows only the HUD's elements: src/d3d/vk/backend.cpp, #220 #219) */
@@ -41,7 +53,6 @@ typedef struct NgbSettings {
     int smooth_glow;        /* Bloom: 2 On (#248, #270), 3 Off (src/d3d/vk/glow_options.h; 0 Original and 1 Reduced by NGB_BLOOM only) */
     int detail_under_load;  /* the game's own detail lowering when the GPU looks busy (src/d3d/d3d.c, #50, #114) */
     int render_thread;      /* Multithreaded Renderer: drawing on a thread of its own (src/d3d/gpu/threaded.cpp) */
-    int intercept;          /* Gameplay > Intercept (src/intercept.c, #109): 0 off, 1 Black's, 2 the Hurricane Pack's */
     int essence_charging;   /* Gameplay > Essence-Only Charging (src/ut_charge.c, #120) */
     int skip_cutscenes;     /* Gameplay > Skip Any Cutscene (src/cutscene_skip.c, #139) */
     int responsive_menus;   /* Gameplay > Responsive Menus (src/responsive.c, #116) */
@@ -49,6 +60,7 @@ typedef struct NgbSettings {
 } NgbSettings;
 
 void ngb_settings_load(NgbSettings *s);
+void ngb_settings_defaults(NgbSettings *s);
 void ngb_settings_save(const NgbSettings *s);
 
 /* The settings shown on the settings screens, in order: aspect, window
@@ -68,6 +80,7 @@ int ngb_vsync_step(int v, int dir);
 
 /* The quick menu's size (Gameplay): 25, 50, 75 or 100 percent, or 0 (Off). */
 int ngb_quick_scale_value(int v);
+int ngb_touch_opacity_value(int v);   /* Touch Opacity: 30..100 in tens */
 int ngb_quick_scale_step(int v, int dir);
 int ngb_positional_step(int v, int step);   /* src/ingame_menu.c: Positional Audio in the menus' order */
 int ngb_glow_step(int v, int step);         /* src/ingame_menu.c: Bloom in the menus' order */

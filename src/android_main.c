@@ -13,6 +13,7 @@
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE   /* cpu_set_t, sched_setaffinity */
 #endif
+#include "hurricane_version.h"   /* NGB_DATA_NAME */
 #include <android/api-level.h>
 #include <android/log.h>
 #include <dirent.h>
@@ -240,6 +241,8 @@ static void *log_pump(void *arg)
     return NULL;
 }
 
+void ngb_gpu_env_early(void);   /* src/android_gpu.c */
+
 static void read_env(const char *base)
 {
     char path[1024], line[1024];
@@ -262,7 +265,7 @@ static void take_settings(const char *base)
 {
     char from[1024], dir[1024], to[1100];
     snprintf(from, sizeof from, "%s/settings.ini", base);
-    snprintf(dir, sizeof dir, "%s/config/NinjaGaidenBlack", base);
+    snprintf(dir, sizeof dir, "%s/config/" NGB_DATA_NAME, base);
     snprintf(to, sizeof to, "%s/settings.ini", dir);
     FILE *in = fopen(from, "rb");
     if (!in)
@@ -386,6 +389,7 @@ int SDL_main(int argc, char **argv)
         set_dir("XDG_DATA_HOME", base, "data");
         take_settings(base);
     }
+    ngb_gpu_env_early();   /* (after env.txt: its TU_DEBUG kept) */
     seed_path();
     char log_path[1024];
 #ifdef TRILOGY_XBE   /* (the arcade's: the game's log.txt kept) */

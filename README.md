@@ -1,418 +1,187 @@
-![Ninja Gaiden Black Recompiled](docs/images/banner.jpg)
+# Ninja Gaiden Black [Hurricane] PC — vb-zh-x2.1
 
-# Ninja Gaiden Black Recompiled
+[中文说明](README_zh.md) · [original ngbrecomp README](docs/README-ngbrecomp.md)
 
-**A PC port of Ninja Gaiden Black by static recompilation.**
-
-A native Linux and Windows version of *Ninja Gaiden Black* (Xbox, 2005), with an Android
-one, made by statically
-recompiling the game's own code to run directly on a PC — not an emulator. It draws with its own
-Vulkan renderer, which takes over the game's Direct3D calls instead of emulating the Xbox GPU. It
-plays at a steady 60 fps on modest hardware (including the Steam Deck) and adds PC options: higher
-resolutions, widescreen and ultrawide, keyboard and mouse, rebindable controls and more.
-
-**You need your own copy of the game.** This project contains none of the game's data (graphics,
-sound, movies, text): on first start it asks for your disc image and installs the game from it. It is made for the **retail USA
-release** (NTSC-U, title ID `5443000D`) and checks for it.
+A Windows PC port of **NINJA GAIDEN BLACK [Hurricane] vb-zh-x2.1** — the Chinese/English fan patch by
+哈雅布撒 (akirahayabusa) — built on [ngbrecomp](https://github.com/gamboozino/ngbrecomp) by gamboozino.
+The game's code, with every change of the x2.1 patch in it, is statically recompiled from the patched
+`default.xbe` into a native program: not an emulator.
 
 ## Screenshots
 
-<table>
-  <tr>
-    <td><img src="https://github.com/user-attachments/assets/e9fb1579-2320-4ff9-8fc0-0ea2a724316b" alt="Ultrawide 21:9: Ryu in front of Han's Bar"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>21:9 at 6x render resolution</sub></td>
-  </tr>
-</table>
+![Title screen](docs/images/zh-title.jpg)
 
-<table>
-  <tr>
-    <td><img src="https://github.com/user-attachments/assets/6dc8bc0d-c5c7-418d-9432-184055bbe3e1" alt="Chapter 1"></td>
-    <td><img src="https://github.com/user-attachments/assets/c4944721-b04b-4061-a42f-dbff16fbd29b" alt="A fight, the HUD hidden"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>16:9 at 6x render resolution</sub></td>
-    <td align="center"><sub>HUD hidden</sub></td>
-  </tr>
-</table>
+| | |
+|---|---|
+| ![Main menu](docs/images/zh-menu.jpg) | ![PC settings](docs/images/zh-settings.jpg) |
+| ![Load game](docs/images/zh-load.jpg) | ![In game](docs/images/zh-gameplay.jpg) |
 
-## Features
+## Which disc
 
-- Native Linux (AppImage) and Windows (x64) builds; Steam Deck friendly
-- Android (arm64), with touch controls
-- Render resolution up to 10x, anisotropic filtering, MSAA, sharper shadows
-- 16:9, 16:10, 21:9 and 32:9 as well as 4:3: the 3D fills the screen, the HUD goes to the screen's
-  corners, optional HUD-free view, menus keep the game's own 16:9
-- Keyboard and mouse with key prompts in the game, Xbox, Playstation and Nintendo button prompts,
-  rebindable controls for keyboard, mouse and controller (Ninpo and Wind Run on any two buttons),
-  mouse support in the menus
-- Mods: replacement game files in a `mods` folder, without touching the installed game; texture packs (PNG
-  files in a `textures` folder; `NV2A_TEX_DUMP=<folder>` writes the game's textures to start from)
-- Saves that share a slot number (copied in by hand) no longer hide each other: the older ones are moved to a
-  `saves-not-shown` folder next to the saves, after a backup; nothing is deleted
-- Skippable intros, movies and cutscenes (an option), unlock-all options for difficulties and costumes, optional cheats
-- The arcade Ninja Gaiden on the Han's Bar cabinet and the main menu, recompiled as well
-- Sound mixed on the PC: positional 3D sound, the console's room reverb, and 5.1 surround on a 5.1 or
-  7.1 output
-- Smooth frame pacing and low input latency; shaders prepared in the background
-- Frame Interpolation (experimental): higher frame rates while the game logic stays at 60 Hz
+**Only `vb-zh-x2.1` is supported**: the retail USA disc (NTSC-U, title ID `5443000D`) with the
+vb-zh-x2.1 patch applied. The program checks the patched `default.xbe` and refuses anything else:
 
-## Getting started
+| Disc | This build |
+|---|---|
+| vb-zh-x2.1 (Hurricane, Chinese/English) | **supported** |
+| vb-jp-x2.1 (Hurricane, Japanese/English) | not yet — a separate branch is planned |
+| va-zh-x2 (basic edition), older x / x2 versions | no |
+| retail USA, unpatched | no — use upstream [ngbrecomp](https://github.com/gamboozino/ngbrecomp) |
 
-On every system, the first start after installing takes longer to load (the shaders are prepared then and
-kept); later starts are quicker.
+No game data is included. You need your own copy of the game and the x2.1 patch.
 
-### Linux and Steam Deck
+## What you get
 
-1. Download `NinjaGaidenBlack-x86_64.AppImage` from the releases page and make it executable
-   (`chmod +x`, or Properties → Allow executing).
-2. Run it. On the first start a window asks for your copy of the game: a disc image (`.iso`, a full
-   Redump dump, or the `.7z`/`.zip` it came in) or a folder of extracted files with `default.xbe`.
-   The game is installed once (about 6 GB).
-3. On a Steam Deck, add the AppImage to Steam (Add a Non-Steam Game) to play it in Game Mode, and
-   choose 16:10 in the settings.
+- Everything of vb-zh-x2.1: the Chinese text, the Intercept switch (Hurricane Pack / Black), Armlet of
+  Tranquility, Kitetsu's health drain, a new round with all Golden Scarabs, the Talisman of Rebirth switch,
+  costumes by trigger, the bow crosshair, the third-person camera option and the rest.
+- ngbrecomp's PC features: high render resolutions, 16:9 / 16:10 / 21:9 / 32:9, keyboard and mouse with
+  rebinding, button prompts (Auto / Xbox / PlayStation / PC), MSAA, anisotropic filtering, steady frame pacing,
+  Camera Sensitivity, Smoother Glow, Lower Detail Under Load and a Multithreaded Renderer (off unless chosen);
+  under Gameplay an NG2-style d-pad Quick Menu for weapons, Ninpo and items, Essence-Only Charging, Skip Any
+  Cutscene and Responsive Menus (each off unless chosen); cheats including Infinite Items (healing items, the
+  Talisman of Rebirth and the jewels), Infinite Projectiles and One Hit Kill, and the unlocks (difficulties,
+  costumes, Missions, the arcade game, Movie Theater; All Weapons, All Armlets and All Scrolls) on the same page, with Lock Cheats;
+  under Display a Field of View (50, the game's, to 100), Menus and Screens (4:3 on a wide screen) and a HUD on/off switch; Default Settings on
+  every page; the game's Music, Sound Effects and Voice volumes and Positional Audio
+  (Off / Clear / Mixed / Console, Mixed by default) under Sound; sound mixed on the PC (the game's DirectSound on a host mixer: positional 3D sound, the console's
+  room reverb, and 5.1 surround with Audio Output Auto / Stereo / 5.1); about 250 MB of video memory at the default settings (was over 3 GB before 0.9.27), and
+  textures unused for 30 s give their memory back, so long sessions no longer run out of it; SDL3 for controllers
+  on Windows and Linux, with the 2026 Steam Controller (since 1.0.7).
+- The arcade Ninja Gaiden on the Han's bar cabinet and in the main menu (once unlocked), recompiled as programs
+  of their own (`NinjaTrilogy.exe`, `NinjaTomoe.exe`; upstream #18): the game hands over to it and back. With the
+  text in Chinese the game starts the Japanese build, as on the Xbox.
+- The recomp's own menus (RECOMP SETTINGS, the pause menu's Settings tab, the F1 settings, the
+  Exit page and dialogs) in Chinese while the game's text language is Asia (the x2.1 default).
 
-   If it closes as soon as you press Play in Game Mode, that's a bug in the current stable Steam
-   client with non-Steam games (fixed in the Steam Beta). Until the next stable release, either
-   switch Steam to the Beta, or set the game's Launch Options in Steam to
-   `APPIMAGE_EXTRACT_AND_RUN=1 %command%` (#11).
+Not included: the SFC Ninja Gaiden trilogy (`NinjaFCJ.xbe` / `NinjaFCU.xbe`), a separate program that is not
+recompiled; its main-menu entry is not shown.
 
-Needs a 64-bit Linux with glibc 2.35 or newer and a GPU with Vulkan 1.3 drivers (or older drivers that
-have its dynamic rendering and synchronization2 as extensions).
+## Release files
 
-### Windows
+Each release on the [Releases](../../releases) page has these files (`<ver>` is the version, e.g. `1.1.0`). All of
+them need **your own vb-zh-x2.1 disc image** (the retail USA image with the vb-zh-x2.1 patch, or its extracted
+files); none of them holds game data.
 
-1. Download `NinjaGaidenBlack-windows-x64.zip` and extract it anywhere.
-2. Run `NinjaGaidenBlack.exe` and choose your disc image as above.
+| File | For | What it is |
+|---|---|---|
+| `NGB_Hurricane_PC_v<ver>_win64.zip` | Windows 10 / 11, 64-bit | The program folder: `ngb-hurricane-zh-x2.1.exe`, the two arcade programs (`NinjaTrilogy.exe`, `NinjaTomoe.exe`), its DLLs, `share/` (shader seeds), `licenses/`, and `说明.txt` (Chinese notes) |
+| `NGB_Hurricane_PC_v<ver>_x86_64.AppImage` | Linux, x86-64, glibc 2.35+ (Ubuntu 22.04+, SteamOS, Debian 12, Fedora 36+ ...) | The whole program in one file, arcade programs included |
+| `NGB_Hurricane_PC_v<ver>_x86_64.AppImage.zsync` | Linux | Update data for the AppImage: AppImageUpdate (or a launcher that supports it) downloads only what changed. Not needed to play |
+| `NGB_Hurricane_Android_v<ver>_arm64.apk` | Android 10+, 64-bit ARM phones and tablets | The app "NGB Hurricane x2.1" (its own app ID, so it can sit beside upstream's app). No arcade programs |
+| `SHA256SUMS.txt` | all | SHA-256 checksums of the files above, to check a download |
 
-Needs Windows 10 or 11 (64-bit) and a GPU with Vulkan 1.3 drivers (or older drivers that have its dynamic
-rendering and synchronization2 as extensions).
+All need a GPU whose driver has Vulkan 1.3 (or an older Vulkan with dynamic rendering and synchronization2 as
+extensions). The Linux and Android builds are made from the same recompiled code as the Windows one; so far they
+have been tested only in a virtual machine and an emulator, not on real Linux PCs or phones -- reports welcome.
 
-**Antivirus warnings:** the program isn't code-signed, and a new unsigned program is sometimes
-flagged by one antivirus's heuristics (McAfee quarantined it in #88; VirusTotal shows no other
-detections). That's a false positive. Each release lists the SHA-256 hash of both downloads in its
-notes and in `SHA256SUMS.txt`, so you can check that your download is the one published here: in
-PowerShell, `Get-FileHash NinjaGaidenBlack-windows-x64.zip`; on Linux, `sha256sum -c SHA256SUMS.txt`.
-If you'd rather not run a prebuilt program, you can build it yourself from your own disc
-([Building from source](#building-from-source)).
+Checking a download: on Windows `certutil -hashfile <file> SHA256` (or PowerShell `Get-FileHash <file>`), on
+Linux `sha256sum -c SHA256SUMS.txt --ignore-missing`; the hash must match the file's line in `SHA256SUMS.txt`.
 
-### Android
+## Getting started (Windows)
 
-Tested on a Pixel 9a (Mali, 60 fps) and a Pixel 4a (Adreno, with the bundled Turnip driver). Phones
-differ a lot in their GPU drivers: if something is wrong on yours, please report it (below).
+1. Download `NGB_Hurricane_PC_v<ver>_win64.zip` from [Releases](../../releases) and extract it anywhere.
+2. Run `ngb-hurricane-zh-x2.1.exe` and choose your vb-zh-x2.1 disc image (`.iso`) or a folder with its
+   extracted files. A disc image is installed once (about 6 GB) into `%LOCALAPPDATA%\ngb-hurricane-zh-x2.1`,
+   or next to the program in portable mode (tick the box, or put a `portable.txt` beside the exe).
 
-**Install:**
+Needs Windows 10 or 11 (64-bit) and a GPU with Vulkan 1.3 drivers (or older drivers that have its
+dynamic rendering and synchronization2 as extensions). Keys: F1 settings over the game,
+F10 frame-rate counter, F11 or Alt+Enter fullscreen. Saves are separate from Xbox / xemu saves. Its folders (`ngb-hurricane-zh-x2.1` under `%LOCALAPPDATA%` and `%APPDATA%`) are its own, so it can sit beside ngbrecomp's retail install.
 
-1. Download `NinjaGaidenBlack-android-arm64.apk` from the releases page and open it on the phone.
-   Allow installing apps from your browser or file manager when Android asks.
-2. Copy your disc image (`.iso`, from the retail USA disc) to the phone or its SD card, anywhere. A `.7z`
-   or `.zip` has to be unpacked on a computer first: the phone has no unpacker.
-3. Start the game. The first time, it asks you to choose the image with Android's file picker, then
-   installs the game into its own folder (about 6 GB, a minute or two; with an SD card in, it asks
-   whether to put it on the phone or on the card). It needs no storage permission. You can delete the
-   image afterwards.
+## Getting started (Linux)
 
-Plays with the on-screen touch controls (an original Xbox pad), or with any controller the phone supports:
-the touch controls hide while one is connected. Needs Android 10 or newer (13 or newer for full speed:
-the game tells the system how long its frames take, which keeps the CPU clocks up), a GPU with Vulkan
-1.3, or an older Vulkan with its dynamic rendering and synchronization2 as extensions
-(on Adreno, Turnip has them).
+1. Download the `.AppImage`, make it executable (`chmod +x NGB_Hurricane_PC_v<ver>_x86_64.AppImage`, or the file
+   manager's "Allow executing"), and run it.
+2. The first start asks for your vb-zh-x2.1 disc image (`.iso`) or a folder with its extracted files, and installs
+   the game once (about 6 GB) into `~/.local/share/ngb-hurricane-zh-x2.1`, where the saves are kept too; settings go
+   in `~/.config/ngb-hurricane-zh-x2.1`.
+3. Updating: run AppImageUpdate on the file (it uses the `.zsync`), or download the new AppImage.
 
-On Adreno GPUs (Snapdragon phones) whose own driver lacks what the game needs, it uses Turnip, Mesa's
-open driver for Adreno, built into the app; otherwise the phone's own.
+## Getting started (Android)
 
-Not there yet on Android: "Return to Main Menu" from the pause menu (it closes the game instead).
+1. Copy the `.apk` to the phone and open it; allow installing apps from your browser or file manager when Android
+   asks.
+2. Copy your vb-zh-x2.1 disc image (`.iso`) to the phone. A `.7z` / `.zip` has to be unpacked first.
+3. Open "NGB Hurricane x2.1" and choose the image in the system's file picker; the game is installed once (about
+   6 GB, on the phone or an SD card). The image can be deleted afterwards.
+4. Plays with the on-screen touch controls or any controller the phone supports. Saves, settings and `log.txt`
+   are in `Android/data/io.github.akirahayabusa.ngbhurricane/files`. On Snapdragon (Adreno) phones whose own
+   driver lacks what the game needs, the bundled Turnip driver is used. Not on Android: the arcade game, and
+   "Return to Main Menu" closes the app.
 
-**Reporting a problem:** open an issue and give the phone's model, its chip (Snapdragon, Tensor,
-Dimensity, Exynos...), the Android version, what happened, and the log: `log.txt` in
-`Android/data/io.github.gamboozino.ngbrecomp/files` on the phone's storage. Some file managers can't
-open that folder on recent Android; a computer can, over USB (or `adb pull
-/sdcard/Android/data/io.github.gamboozino.ngbrecomp/files/log.txt`).
+## Versions
 
-### macOS (unsupported)
+Releases follow the ngbrecomp version they are based on (`hurricane-v0.9.9` = ngbrecomp 0.9.9); our own
+updates on top of one add `-1`, `-2`, ... The window title shows it: `Ninja Gaiden Black Hurricane_x2.1_v1.1.0`.
 
-The macOS code is a community contribution (#49) that I can't build or test, so there are no
-official macOS packages and macOS bugs may go unfixed. Build the Apple Silicon app using the commands below, extract the resulting zip, and open
-`Ninja Gaiden Black.app`. Choose your own disc image or extracted game folder on first start.
-Current dependencies require macOS 26. Intel Macs and the xemu renderer are unsupported;
-packages are signed ad hoc, without Developer ID signing or notarization.
+## Changes from ngbrecomp
 
-### Where things are kept
+Branch `hurricane`, merged with upstream as it moves on:
 
-| | Linux | Windows | macOS | Android |
-|---|---|---|---|---|
-| Installed game, saves | `~/.local/share/NinjaGaidenBlack` | `%LOCALAPPDATA%\NinjaGaidenBlack` | `~/Library/Application Support/NinjaGaidenBlack/saves` | `Android/data/io.github.gamboozino.ngbrecomp/files` |
-| Settings (`settings.ini`, `controls.ini`) | `~/.config/NinjaGaidenBlack` | `%APPDATA%\NinjaGaidenBlack` | `~/Library/Application Support/NinjaGaidenBlack/config` | `config` in the folder above |
-| Shader cache | `~/.cache/NinjaGaidenBlack` | `%LOCALAPPDATA%\NinjaGaidenBlack\shaders` | `~/Library/Application Support/NinjaGaidenBlack/cache/NinjaGaidenBlack/shaders` | `cache` in the folder above |
-| Log | the terminal, or `log.txt` beside the saves when started without one | `log.txt` beside the saves (or the console it was started from) | `log.txt` beside the saves | `log.txt` beside the saves |
+- `src/install.c`: accepts the x2.1 `default.xbe` (its size and section hashes); setup messages in
+  Chinese and English.
+- The recompiler (`xboxrecomp/tools/recomp`): pushad / popad / pushfd / popfd, and three options for code
+  patched into the XBE — `--flags-after-call` and `--flags-out` (hooks that hand their flags back to the
+  caller) and `--ebp-to-callee` (hooks that read an FPO caller's ebp). Lists in `src/*.json`; tests in
+  `xboxrecomp/tools/recomp/test_*.py`.
+- Hand-written functions of ngbrecomp merged with the x2.1 changes in them (`src/pc_menu.c`,
+  `src/menu_mouse.c`, `src/hurricane_hint.c`; scripts in `tools/hurricane/`), including the game functions
+  upstream rewrote by hand: the cameras in `src/camera.c` (x2.1's camera-direction calls at 0x47A92 and
+  0x4FA22) and the item count in `src/cheats.c` (x2.1's Talisman of Rebirth switch cleared at 0x1543B9).
+- Chinese for the recomp's own text: `tools/hurricane/zh_text.tsv` → `src/hurricane_zh_data.c`
+  (`tools/hurricane/make_zh.py`); the nine characters x2.1's glyph page lacks are added to its free cells
+  at run time (`src/hurricane_zh.c`).
+- Icon (a golden dragon, `tools/hurricane/make_icon.py`), window title with the version, per-monitor DPI
+  awareness. The arcade programs go back to this one by its own name (`src/launch.c`). Upstream's Invert Camera, Invert First-Person X and Start in Third
+  Person are left out: x2.1 has its own camera-direction option and starts every load in the third-person
+  camera. Camera Sensitivity, which changes only the speed, is kept.
+- Upstream's Intercept option (Gameplay, #109) is left out: x2.1 switches the Intercept in the game's own
+  Controller Settings (Hurricane Pack / Black), and upstream's hand-written functions for it are the retail ones.
+- Upstream's costume picks with the triggers held at the Costume Selection (a cursed look, the Legendary Black
+  Falcon) are left out: x2.1 has the triggers itself (LT the Ninja of the Future, RT the cursed Ryu, both the Shinobi
+  Shozoku, at New Game, missions and Load Game). Upstream's remembered text language is left out too: x2.1 starts in
+  Chinese each time.
+- The icon's picture is our own (upstream's code, our `ngb.ico`), and the Chinese glyphs' quads end before the next
+  row of x2.1's font page (`zh_glyph_bottom` in `src/pause_tab.c`).
 
-**Text language:** the game's text follows the system's language, Japanese on a Japanese system and English
-otherwise (the disc has only these two). `text_language = japanese` or `english` in `settings.ini` overrides it.
+## Building from source (Windows)
 
-**Options (`env.txt`):** a text file named `env.txt` beside the saves (the first row above), or next to the
-program, with one option a line (`NAME=value`), for the options that have no menu, like `NV2A_TEX_DUMP` for
-texture packs. Each one can also be set in the environment, which wins (and the one beside the saves wins over the
-one next to the program). The log says which files were read.
+Only the Windows build below is used and tested for this branch. Upstream's `tools/pipeline.sh` (Linux)
+does not pass the Hurricane recompiler options and is not supported here. Upstream ngbrecomp also builds for
+Linux and, experimentally, Apple Silicon macOS (see its README, [docs/README-ngbrecomp.md](docs/README-ngbrecomp.md));
+neither is supported for this branch.
 
-**Icon:** the program's icon (the title logo's first letter) is made from your own game files, since it is game
-art and not in the release. It is the window's icon, and on Linux it is also written to
-`~/.local/share/icons/hicolor` as `ninja-gaiden-black`, so a menu entry naming that icon shows it.
-
-**Portable mode:** with a file named `portable.txt` next to `NinjaGaidenBlack.exe` (or the AppImage or Mac app),
-all of these go into a `userdata` folder next to it instead. The first-run setup offers this as a
-checkbox. The folder must be writable, so not inside Program Files. Delete `portable.txt` to go back.
-
-### Mods
-
-Files placed in a `mods` folder beside the saves (the first row above; `userdata/mods` in portable
-mode) are read instead of the game's own: textures, models, sounds, movies, anything the game loads
-from its files. Use the same path the file has in the game's folder, for example
-`mods/movie/cre.sfd` for `movie/cre.sfd`. A mod replaces a whole file (no patches or scripts), the
-installed game is never changed, and deleting the file goes back to the original. The log lists
-each file taken from `mods` (`[MODS]`).
-
-## Settings
-
-Everything is in the game's own menus: **RECOMP SETTINGS** on the main menu, and the **Settings** tab
-of the pause menu. Changes apply at once and are saved.
-
-<table>
-  <tr>
-    <td><img src="https://github.com/user-attachments/assets/69f8a3fa-1aa2-42b0-b35a-c7531ff931d7" alt="RECOMP SETTINGS: Graphics"></td>
-    <td><img src="https://github.com/user-attachments/assets/dc1825e8-dbb7-4d00-a62b-990af3bfac53" alt="RECOMP SETTINGS: Gameplay"></td>
-  </tr>
-</table>
-
-- **Graphics**: render resolution (1x–10x), texture filtering (the console's, or 2x–16x
-  anisotropic), anti-aliasing (MSAA), shadow resolution, Bloom (On, steady and even at any render
-  resolution; Off), Lower Detail Under Load, Multithreaded Renderer (drawing on a
-  thread of its own, for slower CPUs; on by default on Android, off unless chosen on a PC), Frame
-  Interpolation (experimental: pictures made between the game's 60 frames a second, for displays of 120 Hz
-  and up; Full Rate, Half Rate or 2x)
-- **Display**: aspect ratio (4:3, 16:9, 16:10, 21:9 which also fits phones from 18:9, 32:9), window size,
-  windowed / fullscreen / borderless, V-Sync (Off, Mailbox, FIFO, Adaptive), frame-rate counter, the HUD on
-  or off, HUD Style (Normal, or Compact: smaller and closer to the corners), HUD Aspect (Stretched like the
-  game's widescreen mode, or Corrected: the HUD in the shape it was drawn, where Stretched puts it), skip the
-  warnings and intro movies
-- **Sound**: Positional Audio (3D sounds placed left and right: Console, the default, through the sound
-  chip's filters and its speaker crosstalk, as on the Xbox; Mixed, half the filters and half panned by direction,
-  brighter; Clear, by level only; Off, centred), Audio Output (Auto, Stereo
-  or 5.1; Auto is 5.1 on a 5.1 or 7.1 output; a change needs a restart of the game)
-- **Gameplay** (each off unless chosen): the Quick Menu, an NG2-style d-pad menu for weapons, Ninpo
-  and items, and whether the game pauses while it is open; **Intercept** (Black or Hurricane), the Hurricane
-  Pack's guard counter Black left out: tap guard as an attack lands to turn it aside; **Essence-Only
-  Charging**, Ultimate Techniques charged only by absorbing essence, not by holding attack (#120); **Skip Any
-  Cutscene**, Start skipping movies and in-game cutscenes not yet watched (#139); **Responsive Menus**, Start
-  taken at once at the title, in a cutscene's opening wait and in the pause menu after equipping, where the game
-  ignores it for a while (#116); **Bow Crosshair**, a dot where the arrow will land while aiming a bow in first
-  person, the game's own glow from an arrow's head (#228); **Shuriken Icon**, the HUD's projectile box for the
-  Shuriken and the Windmill Shuriken too, their pictures without a count (#276). The Talisman of Rebirth is equipped or unequipped on the
-  pause menu's Item page (unequipped, Ryu dies and keeps his talismans)
-- **Cheats** (for the session only; locked until "Do you want to use cheats?" is answered Yes in RECOMP SETTINGS,
-  and only then in the pause menu): infinite health, ninpo, essence, items, projectiles; golden scarabs; one
-  hit kill (any hit that hurts an enemy or a boss kills it).
-  Its **Unlocks** page: all difficulties from the start, all costumes, and the main menu's Missions (with every
-  mission), Arcade Ninja Gaiden and Movie Theater without earning them (saved); All Weapons (every melee and
-  projectile weapon at Level 1 or at its highest level, the Plasma Saber in any costume), All Armlets (the armlets and bands) and All Scrolls (the Izuna Drop,
-  Counter Attack and Guillotine Throw technique scrolls; the story's own can still be picked up while it is on),
-  for the session: turned off, each takes back what it gave and puts back your own pickups; a save made while one
-  is on keeps what it gave
-- **Controls**: rebind every action (two keys or mouse buttons and a controller button each; Ninpo
-  and Wind Run can take two controller buttons pressed together); camera inversion; start in third
-  person; Camera Sensitivity; Button Prompts; Toggle HUD (not bound unless chosen). The page shows
-  each binding as its key or button picture. A key or button bound to an action is taken from the
-  one that had it (Pause always keeps a controller button). The bindings follow the game's own
-  Button Settings: an action keeps its key or button whatever the game's Options assign
-
-The game's own Options (sound, movie aspect, controller vibration and so on) are where they always
-were.
-
-## Controls
-
-On Android, an original Xbox pad is drawn over the screen: the two sticks, the d-pad, A B X Y, Black and
-White, the triggers, Back, Start and the stick clicks, made from the game's own button art. It hides while a controller is connected.
-
-A controller works as on the Xbox. The keyboard and mouse can be used at any time — the game follows
-whichever was touched last, and its button prompts change to match (or stay on one set: "Button
-Prompts" on the "Controls" page, Auto, Xbox, Playstation, Nintendo or PC).
-
-On a Nintendo controller the buttons work by position, as on an Xbox pad: the bottom face button
-(marked B) jumps, and two-button moves sit where the game puts them; the prompts show its own letters. On Android a Nintendo controller works by label instead (the button marked A jumps).
-
-To bind Ninpo or Wind Run to two buttons, choose its controller slot and hold the first button, then
-press the second; letting go of a single button binds just that one. Moved to other buttons, the
-game's own pair for it (Y + B, X + A) no longer does it.
-
-| Action | Keys | | Action | Keys |
-|---|---|---|---|---|
-| Move | W A S D | | Camera | mouse (numpad 8 4 5 6) |
-| Attack | left mouse, J | | Special attack | right mouse, K |
-| Jump | Space | | Projectile | E |
-| Ninpo | F | | Wind run | C |
-| Guard / roll | Shift | | Center camera | Q, middle mouse |
-| Map | Tab | | Karma window | R |
-| Pause | Esc, Enter | | Toggle camera mode | V |
-
-After loading, the right stick (or the mouse) turns the third-person camera; click it (V) to look around
-in first person. Turn off **Start in Third Person** (RECOMP SETTINGS → Controls) to start each load in
-first person, as on the Xbox. **Invert Camera X / Y**
-flips the stick and mouse for the third-person camera, **Invert First-Person X** first-person left and
-right; first-person up and down is the game's own Options → Controller Settings → 1st Person Camera
-Control. **Camera Sensitivity** (25%–300%) sets how fast the mouse, the right stick and the camera keys
-turn it; over 100% the camera turns faster than the game's own top speed (the third-person camera's
-left and right; its up and down stays the game's). Holding Start and Back (Select) is the game's own reset to
-the title screen; turn off **Start+Back Reset** (Controls) if another program uses that combination.
-
-With the **Quick Menu** on (RECOMP SETTINGS → Gameplay), Up and Down on the d-pad (or the Up / Down
-arrows, 1 / 2) open it on the melee weapons or the items, and Left and Right on the previous or next
-melee weapon; Up and Down then change category, Left and Right choose, A / Enter equips or uses, B /
-Escape closes. With Quick Menu Pause on, using an item leaves it open, so several can be used in a row. Its keys are in Controls.
-
-In the menus the mouse points and clicks, Esc goes back and Q / E switch the pause menu's tabs.
-With Skip Any Cutscene (Gameplay), movies and in-game cutscenes can be skipped with Start (or
-its key), watched before or not.
-
-Other keys: **F10** frame-rate counter, **F11** or **Alt+Enter** fullscreen.
-
-## The arcade Ninja Gaiden
-
-The 1988 arcade Ninja Gaiden is a separate program on the disc (`NinjaTrilogy.xbe`, and
-`NinjaTomoe.xbe` for the Japanese version) that the Xbox switches to. It is recompiled too: the
-packages carry `NinjaTrilogy` and `NinjaTomoe` next to the game (on Android, `libtrilogy.so` and
-`libtomoe.so`: the app starts again into them, and back), and the game hands over to them from
-the main menu's **ARCADE NINJA GAIDEN** and the cabinet in Han's Bar. In the arcade, Back pauses:
-**B** quits back to Ninja Gaiden Black, **Y** goes to the arcade's title. It opens in the window mode
-the game was in.
-
-## Known issues
-
-- Above 1x render resolution, a faint light line can show across the dagger in the pause menu (#83).
-- The Windows build has been tested under Proton and in a Windows 11 virtual machine; reports from
-  real Windows PCs are especially welcome.
-
-When reporting a graphics glitch, pressing **F7** while it is on screen records the next few seconds of
-drawing to `~/ngb-trace-<n>` on Linux, or `C:\Users\<you>\ngb-trace-<n>` on Windows — attach that
-folder (zipped), it shows exactly what went wrong.
-
-## Building from source
-
-The build needs the game's code, so it starts from your own disc image.
-
-Requirements: clang, CMake, Ninja, Python 3, git, SDL2, GLib, glslang and SPIRV-Tools (Qt 6
-Widgets for the setup window, optional). The recompiler and Xbox runtime,
-[xboxrecomp](https://github.com/sp00nznet/xboxrecomp) with this port's changes, is included in
-`xboxrecomp/`.
+Requirements: llvm-mingw (UCRT, x86_64 Windows host), the MSYS2 CLANG64 packages in
+`packaging/windows/deps.txt` unpacked into `<deps>/sysroot/clang64`, CMake, Ninja, Git Bash, and a Python
+with `capstone`. Then, from Git Bash:
 
 ```sh
-xboxrecomp/third_party/fetch.sh                # once: Vulkan headers, volk, VMA and the like
-tools/pipeline.sh /path/to/your/ngb.iso        # extract, disassemble and lift to C (a few minutes)
-cmake -S . -B build/linux -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
-ninja -C build/linux
-build/linux/NinjaGaidenBlack
+xboxrecomp/third_party/fetch.sh                          # once: Vulkan headers, volk, VMA and the like
+NGB_PY=/path/to/python.exe tools/pipeline_win.sh /path/to/x2.1/default.xbe   # lift to C (a few minutes)
+NGB_PY=/path/to/python.exe tools/pipeline_trilogy_win.sh /path/to/x2.1/NinjaTrilogy.xbe        # the arcade
+NGB_PY=/path/to/python.exe tools/pipeline_trilogy_win.sh /path/to/x2.1/NinjaTomoe.xbe tomoe    # its Japanese build
+cmake -S . -B build/x21 -G Ninja -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/windows-x64-llvm-mingw-native.cmake \
+      -DNGB_WIN_DEPS=<deps: holds llvm-mingw-*-ucrt-x86_64 and sysroot/clang64>
+ninja -C build/x21 ninja_gaiden_black
 ```
 
-Packages: `packaging/appimage/build.sh` (in a Docker container, for an AppImage that runs on older
-systems), `packaging/windows/build.sh` (cross-compiled from Linux with llvm-mingw),
-`packaging/android/build.sh` (below), and `packaging/macos/build.sh` (native Apple Silicon). Packages
-contain no game data.
+`default.xbe` is the one extracted from your vb-zh-x2.1 disc image. The generated Chinese data
+(`src/hurricane_zh_data.c`, `assets/fonts/NGBHanzi-Bold.ttf`) is committed; regenerating it needs the
+localization project's charmap and glyph renderer.
 
-For Android, after the fetch and pipeline steps above (on Linux), install the Android SDK with an NDK,
-build-tools and a platform (Android Studio's SDK Manager, or `sdkmanager "ndk;27.2.12479018"
-"build-tools;35.0.0" "platforms;android-35"`), and a JDK, then:
+The Linux AppImage and the Android APK are built in a portable Ubuntu 22.04 VM from the same generated
+code: see [tools/hurricane/linux_android/README.md](tools/hurricane/linux_android/README.md).
 
-```sh
-packaging/android/build.sh      # ANDROID_HOME=<sdk> if it is not ~/Android/Sdk
-adb install -r build/android-release/NinjaGaidenBlack-android-arm64.apk
-```
+## Credits and license
 
-It builds SDL2 and glslang for the phone once (into `build/android-deps`), then the game, and signs the
-APK with a key it makes there (`debug.keystore`): keep that file, as Android only installs an update
-over an app signed with the same key.
+- PC port of the x2.1 patch: 哈雅布撒 / akirahayabusa (bilibili; QQ 2682557218).
+- [ngbrecomp](https://github.com/gamboozino/ngbrecomp) by gamboozino; [xboxrecomp](https://github.com/sp00nznet/xboxrecomp)
+  by sp00nznet. See [THIRD_PARTY.md](THIRD_PARTY.md) and `licenses/` in the release.
+- Chinese font: a subset of Source Han Sans CN Bold (SIL OFL 1.1), renamed NGB Hanzi
+  (`assets/fonts/OFL-NGBHanzi.txt`). The menu art words are pictures drawn with 鼎猎宋刻体; the font
+  itself is not included.
+- GPL-3.0-or-later, as ngbrecomp since 0.9.25 ([LICENSE](LICENSE)).
 
-On macOS, install the build dependencies below, then run the fetch and pipeline steps above
-and package the app:
-
-```sh
-brew install cmake ninja sdl2-compat sdl3 libepoxy glib glslang molten-vk vulkan-loader qt
-packaging/macos/build.sh
-```
-
-The zip is `build/macos-release/NinjaGaidenBlack-macos-arm64.zip`. Homebrew is needed only to
-build; runtime libraries, including MoltenVK, are bundled. `NGB_MAC_PREFIX` overrides the build
-dependency prefix (default: `brew --prefix`).
-
-How it works, and the details of every feature: [docs/TECHNICAL.md](docs/TECHNICAL.md) and
-[docs/renderer.md](docs/renderer.md). How to contribute: [CONTRIBUTING.md](CONTRIBUTING.md); the layout, tools
-and test rules, also for coding agents: [AGENTS.md](AGENTS.md).
-
-## Support
-
-If you'd like to support the project: [GitHub Sponsors](https://github.com/sponsors/gamboozino) or [ko-fi.com/gamboozino](https://ko-fi.com/gamboozino)
-
-## Credits
-
-- [xboxrecomp](https://github.com/sp00nznet/xboxrecomp) by sp00nznet: the recompiler and Xbox
-  runtime this is built on (MIT)
-- [xemu](https://xemu.app): the NV2A GPU model and the APU's voice processor (the files used here are
-  LGPL-2.1-or-later, its shader generators GPL-2.0 or 3.0; xemu as a whole is GPL-2.0)
-- TGP482's [SCDA-XBERecomp](https://github.com/TGP482/SCDA-XBERecomp) and
-  [Xbox-XBERecomp](https://github.com/TGP482/Xbox-XBERecomp): the renderer's shader, vertex and
-  texture code, and the sound mixer's model (MIT)
-- Fonts: EB Garamond, Liberation Serif and Noto Sans (SIL Open Font License)
-- The touch controls' stand-in pieces (shown only if the game's own art cannot be read): Kenney's
-  [Mobile Controls](https://kenney.nl/assets/mobile-controls) (CC0)
-- [Pillow](https://python-pillow.github.io): its resampling and shape drawing, ported to C for the button
-  prompts and touch pieces made from the game's art (MIT-CMU)
-- Banner lettering: Chakra Petch by Cadson Demak (SIL Open Font License)
-
-### Contributors
-
-Code:
-
-- [akirahayabusa](https://github.com/akirahayabusa): the freeze in scenes with the sun (#40), folders
-  with non-ASCII names on Windows (#41), the Difficulty Selection highlight (#42); and the Hurricane
-  patch (vb-zh x2.1), whose Intercept switch showed where Black had left the mechanic out (#109, #132);
-  his native port (ngb-pc-native-port) showed where the heat haze reads past its picture (#55)
-- [ManemanFTW](https://github.com/ManemanFTW) (Manuel Flores): the Windows start-up hang (#9) and the
-  audio crackling on Windows (#34)
-- [HammerD72](https://github.com/HammerD72): the audio timing fix (#32); the two spots where the game
-  picks the camera view at a load, for Start in Third Person (#23); impact sparks at 21:9 (#65); Smoother
-  Glow (#64); the Quick Menu (#60)
-- [retro-meister](https://github.com/retro-meister): the macOS port (#49), and the community macOS builds
-
-Testing, saves and traces:
-
-- [Radarzo](https://github.com/Radarzo), [hj-0](https://github.com/hj-0),
-  [hyperspeedgx](https://github.com/hyperspeedgx), [serguntchik](https://github.com/serguntchik),
-  [PaulAndrewClift](https://github.com/PaulAndrewClift) and
-  [phantuannghia95-rgb](https://github.com/phantuannghia95-rgb): seven test builds, screenshots and logs
-  on Nvidia cards that tracked down the banded water (#16)
-- [HammerD72](https://github.com/HammerD72): testing on Nvidia across many issues (shadows #53, water
-  #16, menus and controls)
-- [DAVID106-debug](https://github.com/DAVID106-debug): the missing particles and the Xbox comparison
-  (#51), the high-resolution shadow flicker (#53)
-- [hyperspeedgx](https://github.com/hyperspeedgx): saves across chapters 1 to 9, traces for the torch
-  embers (#51) and the Chapter 5 roof (#29)
-- [hj-0](https://github.com/hj-0): saves for chapters 11 to 13 and a guide to moving saves from xemu
-  (#61)
-- [yoyooo941-sys](https://github.com/yoyooo941-sys): the save that made the volcano strip reproducible
-  (#55)
-- [firepro1211](https://github.com/firepro1211) and
-  [huokunlongCHAIN](https://github.com/huokunlongCHAIN): the Chapter 5 roof, including a comparison on
-  the Xbox One (#29)
-- [matitone71](https://github.com/matitone71): the Steam Deck Game Mode log that found the launch
-  problem (#11)
-
-To report a bug, test a build or send a change, see [CONTRIBUTING.md](CONTRIBUTING.md).
-
-*Ninja Gaiden* is a trademark of Koei Tecmo. This project is not affiliated with or endorsed by Koei
-Tecmo or Team Ninja.
-
-## License
-
-This project's code is free software: you can redistribute it and/or modify it under the terms of
-the GNU General Public License as published by the Free Software Foundation, either version 3 of the
-License, or (at your option) any later version (`GPL-3.0-or-later`; the text is in [LICENSE](LICENSE)).
-Up to 0.9.24 it was GPL-2.0-or-later. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY.
-The parts it is built from keep their own licenses: see [THIRD_PARTY.md](THIRD_PARTY.md).
+A non-commercial fan project for players who own the game. NINJA GAIDEN © KOEI TECMO GAMES / Team NINJA.
