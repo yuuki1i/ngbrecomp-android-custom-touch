@@ -195,7 +195,11 @@ with zipfile.ZipFile(sys.argv[1], 'a', zipfile.ZIP_DEFLATED) as z:
             z.write(path, os.path.relpath(path, sys.argv[2]))
 PY
 "$tools/zipalign" -f -p 16 "$apk/base.apk" "$apk/aligned.apk"
-key=${NGB_KEYSTORE:-$deps/debug.keystore}   # (NGB_KEYSTORE: sign with the key an installed build already has, so it updates in place)
+# A key of the repository's own: every build signed with it installs over the last (an update, not a
+# second copy); the deps' generated one changed each run, so each build had to be uninstalled first.
+key=${NGB_KEYSTORE:-}
+[ -n "$key" ] || key=$repo/packaging/android/ngb-signing.keystore
+[ -f "$key" ] || key=$deps/debug.keystore
 [ -f "$key" ] || keytool -genkeypair -keystore "$key" -storepass android -keypass android -alias ngb \
     -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Ninja Gaiden Black debug" >/dev/null 2>&1
 "$tools/apksigner" sign --ks "$key" --ks-pass pass:android --ks-key-alias ngb \
